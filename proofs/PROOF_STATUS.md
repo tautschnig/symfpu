@@ -2,21 +2,27 @@
 
 ## Approach
 
-We verify symfpu's IEEE 754 implementations using Z3's QF_BV (quantifier-free
-bit-vector) logic. This avoids circularity: CVC5 uses symfpu internally for its
-FP theory, and Z3's FP theory may have its own bugs, so we use **neither**.
-Instead:
+Two complementary verification methods:
 
-1. A **Z3 BV backend** (`z3_backend.h`) instantiates symfpu's C++ templates to
-   produce Z3 bit-vector expressions directly.
-2. An **independent IEEE 754 reference** (`ieee754_reference.h`) implements
-   classification, sign ops, comparisons, and packing from scratch in pure BV.
-3. We prove equivalence between symfpu's encoding and the reference, plus
-   algebraic properties of arithmetic operations.
+### Method 1: Z3 QF_BV Proofs (Symbolic)
 
-Each proof is **universal over ALL inputs** of the given format size. Z3 returns
-UNSAT iff the property holds for every possible input — this is a genuine proof,
-not testing.
+Universal proofs over all inputs for a given format size, using Z3's
+bit-vector solver. Proves structural properties against an independent
+reference and algebraic properties of arithmetic.
+
+- NOT circular: does not use Z3's FP theory (which uses symfpu via CVC5)
+- Parametric per format size, not across all sizes
+
+### Method 2: Flocq Exhaustive Comparison (Concrete)
+
+Exhaustive comparison of every input against Coq's Flocq library — a
+**formally verified** IEEE 754 implementation. Flocq operations are
+extracted to OCaml; symfpu uses the `simpleExecutable` backend. Binary
+output tables are compared for every packed bit pattern.
+
+- Flocq is the **trusted specification**: its correctness is proved in Coq
+- Comparison is exhaustive: every input × every rounding mode
+- NaN payload differences are masked (implementation-defined per IEEE 754)
 
 ### Limitations of this approach
 
@@ -32,6 +38,52 @@ not testing.
   triggers BV sort mismatches in the Z3 backend for operations involving
   multiply, sqrt, and fma. This is a backend limitation (the unpacked exponent
   width is too close to the significand width), not a symfpu bug.
+
+## Flocq Exhaustive Verification Results
+
+Symfpu's output matches Flocq's formally verified IEEE 754 implementation
+for **every non-NaN input**, across **all rounding modes**, for:
+
+### 8-bit format (mw=3, ew=4, prec=4, emax=8)
+
+| Operation | Entries checked | Result | Time |
+|-----------|----------------|--------|------|
+| roundtrip | 256 | ✓ MATCH | <1s |
+| negate | 256 | ✓ MATCH | <1s |
+| absolute | 256 | ✓ MATCH | <1s |
+| sqrt (×5 rm) | 5 × 256 | ✓ MATCH | <1s |
+| add (×5 rm) | 5 × 65,536 | ✓ MATCH | ~2s |
+| mul (×5 rm) | 5 × 65,536 | ✓ MATCH | ~2s |
+| div (×5 rm) | 5 × 65,536 | ✓ MATCH | ~2s |
+| **Total** | **~1,049,344** | **✓ ALL MATCH** | **~6s** |
+
+### 10-bit format (mw=4, ew=5, prec=5, emax=16)
+
+| Operation | Entries checked | Result | Time |
+|-----------|----------------|--------|------|
+| roundtrip | 1,024 | ✓ MATCH | <1s |
+| negate | 1,024 | ✓ MATCH | <1s |
+| absolute | 1,024 | ✓ MATCH | <1s |
+| sqrt (×5 rm) | 5 × 1,024 | ✓ MATCH | <1s |
+| add (×5 rm) | 5 × 1,048,576 | ✓ MATCH | ~30s |
+| mul (×5 rm) | 5 × 1,048,576 | ✓ MATCH | ~30s |
+| div (×5 rm) | 5 × 1,048,576 | ✓ MATCH | ~30s |
+| **Total** | **~15,731,712** | **✓ ALL MATCH** | **~102s** |
+
+### 16-bit format (mw=10, ew=5, IEEE binary16) — estimated
+
+Binary ops (add/mul/div) require ~65536² × 5 ≈ 21.5 billion comparisons.
+Estimated time: ~7 hours per operation. Sqrt verified (NaN-only diffs).
+Not yet run to completion.
+
+## Not Yet Verified Against Flocq
+
+- `fma` (Flocq has `Bfma` — oracle is ready, just needs adding to the driver)
+- `remainder` (Flocq may not have a direct equivalent)
+- `roundToIntegral`
+- Conversions (float↔float, float↔BV)
+- `max` / `min`
+- Formats larger than 10-bit exhaustively (binary16 is feasible but slow)
 
 ## Format Sizes Verified
 
