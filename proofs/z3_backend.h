@@ -290,10 +290,8 @@ public:
   bitVector matchWidth(const bitVector &o) const {
     unsigned w = getWidth();
     unsigned ow = o.getWidth();
-    if (w <= ow)
-      return extend(ow - w);
-    // When source is wider, resize (extract low bits for unsigned, sign-contract for signed)
-    return resize(ow);
+    if (w > ow) throw std::runtime_error("matchWidth: source wider than target — symfpu BV width bug");
+    return extend(ow - w);
   }
 
   bitVector extract(bitWidthType upper, bitWidthType lower) const {
@@ -343,7 +341,7 @@ struct ite<z3_backend::proposition, z3_backend::bitVector<true>> {
   static z3_backend::bitVector<true> iteOp(const z3_backend::proposition &c,
                                            const z3_backend::bitVector<true> &l,
                                            const z3_backend::bitVector<true> &r) {
-    assert(l.getWidth() == r.getWidth());
+    if (l.getWidth() != r.getWidth()) throw std::runtime_error("ITE width mismatch");
     return z3_backend::bitVector<true>(z3::ite(c.getExpr(), l.getExpr(), r.getExpr()));
   }
 };
@@ -353,7 +351,7 @@ struct ite<z3_backend::proposition, z3_backend::bitVector<false>> {
   static z3_backend::bitVector<false> iteOp(const z3_backend::proposition &c,
                                             const z3_backend::bitVector<false> &l,
                                             const z3_backend::bitVector<false> &r) {
-    assert(l.getWidth() == r.getWidth());
+    if (l.getWidth() != r.getWidth()) throw std::runtime_error("ITE width mismatch");
     return z3_backend::bitVector<false>(z3::ite(c.getExpr(), l.getExpr(), r.getExpr()));
   }
 };
