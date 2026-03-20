@@ -3,8 +3,9 @@
 ## Approach
 
 We verify symfpu's IEEE 754 implementations using Z3's QF_BV (quantifier-free
-bit-vector) logic. This is NOT circular — we do NOT use Z3's floating-point
-theory (which itself uses symfpu via CVC5). Instead:
+bit-vector) logic. This avoids circularity: CVC5 uses symfpu internally for its
+FP theory, and Z3's FP theory may have its own bugs, so we use **neither**.
+Instead:
 
 1. A **Z3 BV backend** (`z3_backend.h`) instantiates symfpu's C++ templates to
    produce Z3 bit-vector expressions directly.
@@ -17,79 +18,228 @@ Each proof is **universal over ALL inputs** of the given format size. Z3 returns
 UNSAT iff the property holds for every possible input — this is a genuine proof,
 not testing.
 
+### Limitations of this approach
+
+- **Format-specific, not parametric.** Each proof holds for a specific format
+  size (e.g., binary16). We do NOT have a proof that works for all format sizes
+  simultaneously. That would require an interactive theorem prover (Coq, Lean,
+  Isabelle/HOL). We mitigate this by proving across multiple format sizes.
+- **Algebraic properties ≠ full correctness.** Proving `add(a,b) == add(b,a)`
+  does not prove that `add` computes the correctly-rounded IEEE 754 sum. Full
+  correctness requires an independent reference that computes the exact result
+  and rounds it — this is WIP (see below).
+- **Z3 backend has a width issue on format (2,4).** The smallest valid format
+  triggers BV sort mismatches in the Z3 backend for operations involving
+  multiply, sqrt, and fma. This is a backend limitation (the unpacked exponent
+  width is too close to the significand width), not a symfpu bug.
+
 ## Format Sizes Verified
 
 | Format | Packed bits | Exponent | Significand | Status |
 |--------|------------|----------|-------------|--------|
-| (2,4)  | 6          | 2        | 4           | Partial (backend width issue on mul/sqrt) |
-| (3,4)  | 7          | 3        | 4           | ✓ All pass |
-| (3,5)  | 8          | 3        | 5           | ✓ All pass |
-| (4,4)  | 8          | 4        | 4           | ✓ All pass |
-| (5,5)  | 10         | 5        | 5           | ✓ All pass |
-| (5,11) | 16         | 5        | 11          | ✓ All pass (IEEE binary16) |
+| (2,4)  | 6          | 2        | 4           | Partial — mul/sqrt/fma hit backend width bug |
+| (3,4)  | 7          | 3        | 4           | ✓ All algebraic + structural proofs pass |
+| (3,5)  | 8          | 3        | 5           | ✓ All algebraic + structural proofs pass |
+| (4,4)  | 8          | 4        | 4           | ✓ All algebraic + structural proofs pass |
+| (5,5)  | 10         | 5        | 5           | ✓ All algebraic + structural proofs pass |
+| (5,11) | 16         | 5        | 11          | ✓ All algebraic + structural proofs pass (IEEE binary16) |
+| (8,24) | 32         | 8        | 24          | Not attempted (binary32 — likely needs long solver timeouts) |
+| (11,53)| 64         | 11       | 53          | Not attempted (binary64 — likely intractable for BV solvers) |
 
-## Properties Proved
+## Complete Algorithm Inventory and Proof Status
 
-### Structural (vs independent reference)
+### Packing / Unpacking (`core/packing.h`)
 
-| Property | Description | Status |
-|----------|-------------|--------|
-| `pack_unpack_roundtrip` | `pack(unpack(x)) == x` for all non-NaN x | ✓ Proved |
-| `isNaN` | Matches independent NaN classification | ✓ Proved |
-| `isInfinite` | Matches independent infinity classification | ✓ Proved |
-| `isZero` | Matches independent zero classification | ✓ Proved |
-| `isNormal` | Matches independent normal classification | ✓ Proved |
-| `isSubnormal` | Matches independent subnormal classification | ✓ Proved |
-| `isPositive` | Matches independent positive classification | ✓ Proved |
-| `isNegative` | Matches independent negative classification | ✓ Proved |
-| `negate` | Matches independent sign-flip | ✓ Proved |
-| `absolute` | Matches independent abs | ✓ Proved |
-| `ieee754Equal` | Matches independent IEEE equality (+0==-0, NaN≠NaN) | ✓ Proved |
-| `lessThan` | Matches independent IEEE less-than | ✓ Proved |
-| `lessThanOrEqual` | Matches independent IEEE less-than-or-equal | ✓ Proved |
+| Function | What it does | Proof status |
+|----------|-------------|-------------|
+| `unpack` | Packed IEEE BV → unpacked representation | ✓ Proved correct via `pack_unpack_roundtrip` |
+| `pack` | Unpacked → packed IEEE BV | ✓ Proved correct via `pack_unpack_roundtrip` |
 
-### Algebraic Properties of Arithmetic
+The roundtrip `pack(unpack(x)) == x` is proved for all non-NaN inputs.
+NaN inputs are excluded because multiple NaN encodings map to one canonical NaN.
 
-| Property | Description | Status |
-|----------|-------------|--------|
-| `add_commutative` | `add(a,b) == add(b,a)` for all a,b,rm | ✓ Proved |
-| `mul_commutative` | `mul(a,b) == mul(b,a)` for all a,b,rm | ✓ Proved |
-| `add_zero_identity_RNE` | `add(a,+0) == a` for non-NaN, non-(-0) a | ✓ Proved |
-| `mul_one_identity` | `mul(a,1) == a` for finite non-zero a | ✓ Proved |
-| `sub_is_add_neg` | `sub(a,b) == add(a,-b)` for all a,b,rm | ✓ Proved |
-| `add_paths_agree` | `add` and `dualPathAdd` produce same results | ✓ Proved |
-| `div_one_identity` | `div(a,1) == a` for finite non-zero a | ✓ Proved |
-| `div_self` | `div(a,a) == 1` for finite non-zero a | ✓ Proved |
-| `sqrt_one` | `sqrt(1) == 1` for all rounding modes | ✓ Proved |
-| `sqrt_non_negative` | `sqrt(positive) >= 0` (never NaN or negative) | ✓ Proved |
-| `nan_propagation` | `add(NaN,x)` and `mul(NaN,x)` are NaN | ✓ Proved |
+### Classification (`core/classify.h`)
 
-### Internal Consistency
+| Function | Proof status | Proved against |
+|----------|-------------|---------------|
+| `isNormal` | ✓ Proved | Independent BV reference |
+| `isSubnormal` | ✓ Proved | Independent BV reference |
+| `isZero` | ✓ Proved | Independent BV reference |
+| `isInfinite` | ✓ Proved | Independent BV reference |
+| `isNaN` | ✓ Proved | Independent BV reference |
+| `isPositive` | ✓ Proved | Independent BV reference |
+| `isNegative` | ✓ Proved | Independent BV reference |
+| `isFinite` | **Not proved** | — |
 
-| Property | Description | Status |
-|----------|-------------|--------|
-| `add_paths_agree` | Two add implementations agree | ✓ Proved |
+### Sign Operations (`core/sign.h`)
 
-## Not Yet Proved
+| Function | Proof status | Proved against |
+|----------|-------------|---------------|
+| `negate` | ✓ Proved | Independent BV reference (sign bit flip) |
+| `absolute` | ✓ Proved | Independent BV reference (sign bit clear) |
 
-- Full correctness of arithmetic against independent "infinite precision then round"
-  reference (WIP: `mul_vs_reference` has counterexamples due to bugs in the
-  reference implementation, not in symfpu — the reference's overflow/underflow
-  and subnormal handling needs fixing)
-- `fma` correctness (the correct version; `fmaBroken` is known buggy)
-- `remainder` correctness
-- `roundToIntegral` correctness
-- `convertFloatToFloat` correctness
-- `convertUBVToFloat` / `convertSBVToFloat` / `convertFloatToUBV` / `convertFloatToSBV`
-- `max` / `min` correctness
-- `smtlibEqual` (structural equality)
-- Properties for formats larger than binary16 (e.g., binary32, binary64)
+### Comparisons (`core/compare.h`)
 
-## Known Issues
+| Function | Proof status | Proved against |
+|----------|-------------|---------------|
+| `ieee754Equal` | ✓ Proved | Independent BV reference |
+| `lessThan` | ✓ Proved | Independent BV reference |
+| `lessThanOrEqual` | ✓ Proved | Independent BV reference |
+| `smtlibEqual` | **Not proved** | — |
+| `ordering` | Implicitly proved via `lessThan` and `lessThanOrEqual` | — |
+| `originalLessThan` | **Not proved** (older implementation) | — |
+| `originalLessThanOrEqual` | **Not proved** (older implementation) | — |
+| `max` | **Not proved** | — |
+| `min` | **Not proved** | — |
 
-- Format (2,4) has Z3 backend width mismatches for multiply/sqrt/fma due to
-  the exponent width being very close to the significand width. This is a
-  backend limitation, not a symfpu bug. All other formats work.
+### Addition (`core/add.h`)
+
+| Function | Proof status | What was proved |
+|----------|-------------|----------------|
+| `add` | Partial | Commutativity, zero identity, sub=add(neg), NaN propagation |
+| `dualPathAdd` | Partial | Agrees with `add` on all inputs (`add_paths_agree`) |
+| `addWithBypass` | **Not proved** | — |
+| `arithmeticAdd` | Implicitly tested via `add` | — |
+| `addAdditionSpecialCases` | Implicitly tested via `add` | — |
+| `isCatastrophicCancellation` | **Not proved** | — |
+
+**NOT proved:** That `add(a,b)` produces the correctly-rounded IEEE 754 sum.
+This requires an independent addition reference (not yet written).
+
+### Multiplication (`core/multiply.h`)
+
+| Function | Proof status | What was proved |
+|----------|-------------|----------------|
+| `multiply` | Partial | Commutativity, one-identity, NaN propagation |
+| `arithmeticMultiply` | Implicitly tested via `multiply` | — |
+| `addMultiplySpecialCases` | Implicitly tested via `multiply` | — |
+
+**NOT proved:** That `multiply(a,b)` produces the correctly-rounded IEEE 754
+product. An independent reference was written (`ieee754_arithmetic.h`) but it
+has bugs in overflow/underflow/subnormal handling — counterexamples found by Z3
+are in the reference, not in symfpu.
+
+### Division (`core/divide.h`)
+
+| Function | Proof status | What was proved |
+|----------|-------------|----------------|
+| `divide` | Partial | `a/1 == a`, `a/a == 1` for finite non-zero a |
+| `arithmeticDivide` | Implicitly tested via `divide` | — |
+| `addDivideSpecialCases` | Implicitly tested via `divide` | — |
+
+**NOT proved:** Full correctness of division.
+
+### Square Root (`core/sqrt.h`)
+
+| Function | Proof status | What was proved |
+|----------|-------------|----------------|
+| `sqrt` | Partial | `sqrt(1) == 1`, `sqrt(positive) >= 0` |
+| `arithmeticSqrt` | Implicitly tested via `sqrt` | — |
+| `addSqrtSpecialCases` | Implicitly tested via `sqrt` | — |
+
+**NOT proved:** Full correctness of square root.
+
+### FMA (`core/fma.h`)
+
+| Function | Proof status |
+|----------|-------------|
+| `fma` | **Not proved** |
+| `fmaBroken` | Known buggy (3 documented bugs). **Not proved** — could be used to validate that our proof infrastructure catches the known bugs. |
+
+### Remainder (`core/remainder.h`)
+
+| Function | Proof status |
+|----------|-------------|
+| `remainder` | **Not proved** |
+| `remainderWithRounding` | **Not proved** |
+| `arithmeticRemainder` | **Not proved** |
+
+### Rounding (`core/rounder.h`)
+
+| Function | Proof status |
+|----------|-------------|
+| `rounder` | Implicitly exercised by all arithmetic proofs |
+| `customRounder` | Implicitly exercised by `add` proofs |
+| `originalRounder` | **Not proved** independently |
+| `rounderSpecialCases` | Implicitly exercised |
+| `roundingDecision` | Implicitly exercised |
+| `fixedPositionRound` | **Not proved** independently |
+| `variablePositionRound` | **Not proved** independently |
+
+**NOT proved:** That the rounder correctly implements IEEE 754 rounding for all
+cases (normal, subnormal, overflow, underflow).
+
+### Conversions (`core/convert.h`)
+
+| Function | Proof status |
+|----------|-------------|
+| `convertFloatToFloat` | **Not proved** |
+| `roundToIntegral` | **Not proved** |
+| `convertUBVToFloat` | **Not proved** |
+| `convertSBVToFloat` | **Not proved** |
+| `convertFloatToUBV` | **Not proved** |
+| `convertFloatToSBV` | **Not proved** |
+| `convertFloatToBV` | **Not proved** |
+| `convertFloatToBVRTZ` | **Not proved** |
+
+### BV Helper Operations (`core/operations.h`)
+
+| Function | Proof status |
+|----------|-------------|
+| `expandingAdd` | Implicitly exercised |
+| `expandingSubtract` | Implicitly exercised |
+| `expandingMultiply` | Implicitly exercised |
+| `conditionalIncrement` | Implicitly exercised |
+| `conditionalDecrement` | Implicitly exercised |
+| `conditionalLeftShiftOne` | Implicitly exercised |
+| `conditionalRightShiftOne` | Implicitly exercised |
+| `conditionalNegate` | Implicitly exercised |
+| `countLeadingZeros` | Implicitly exercised |
+| `orderEncode` | Implicitly exercised |
+| `fixedPointDivide` | Implicitly exercised via `divide` |
+| `fixedPointSqrt` | Implicitly exercised via `sqrt` |
+| `divideStep` | Implicitly exercised via `remainder` |
+| `normaliseShift` | Implicitly exercised |
+| `stickyRightShift` | Implicitly exercised |
+
+None of these are proved independently. They are exercised through the
+higher-level operation proofs.
+
+## Summary of What Remains (Priority Order)
+
+### High priority — full arithmetic correctness
+
+1. **Fix the independent multiply reference** (`ieee754_arithmetic.h`).
+   The current version has bugs in overflow, underflow, and subnormal rounding.
+   Once fixed, this gives a full correctness proof for multiplication.
+
+2. **Write an independent addition reference.** Addition is the most complex
+   algorithm in symfpu (775 lines). The reference needs to handle alignment,
+   effective add/subtract, cancellation, and rounding.
+
+3. **Write an independent division reference.** Similar structure to multiply
+   but with fixed-point division.
+
+4. **Write an independent sqrt reference.** Similar structure.
+
+5. **Prove `fma` correct.** This is the most complex operation. Also prove
+   that `fmaBroken` is indeed broken (find the 3 documented bugs via Z3).
+
+### Medium priority — remaining operations
+
+6. **Prove `remainder` correct.**
+7. **Prove `roundToIntegral` correct.**
+8. **Prove `max` and `min` correct.**
+9. **Prove `smtlibEqual` correct.**
+10. **Prove conversions correct** (float↔float, float↔BV).
+
+### Lower priority — scaling and generalization
+
+11. **Try binary32 (8,24).** May need solver timeout tuning.
+12. **Try binary64 (11,53).** Likely intractable for BV solvers.
+13. **Fix Z3 backend for format (2,4).** Width mismatch issue.
+14. **Consider interactive theorem prover** for parametric proofs across all
+    format sizes.
 
 ## How to Run
 
@@ -99,10 +249,17 @@ make
 ./prove_all
 ```
 
+Requires: Z3 with development headers (`libz3-dev`), g++ with C++17 support.
+
 ## Files
 
-- `z3_backend.h` — Z3 BV backend for symfpu (traits class)
-- `ieee754_reference.h` — Independent IEEE 754 reference in pure Z3 BV
-- `proof_harness.h` — Proof framework (solver setup, result reporting)
-- `prove_all.cpp` — Main driver with all proof obligations
-- `smoke_test.cpp` — Quick compilation/sanity test
+| File | Purpose |
+|------|---------|
+| `z3_backend.h` | Z3 BV backend for symfpu (traits class) |
+| `ieee754_reference.h` | Independent IEEE 754 reference: classify, sign, compare |
+| `ieee754_arithmetic.h` | Independent IEEE 754 arithmetic reference (WIP) |
+| `proof_harness.h` | Proof framework (solver setup, result reporting) |
+| `prove_all.cpp` | Main driver with all proof obligations |
+| `smoke_test.cpp` | Quick compilation/sanity test |
+| `Makefile` | Build system |
+| `PROOF_STATUS.md` | This file |
