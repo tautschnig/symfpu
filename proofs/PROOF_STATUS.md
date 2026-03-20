@@ -89,7 +89,38 @@ for **every non-NaN input**, across **all rounding modes**, for:
 - **±0 in max/min**: `max(+0,-0)` and `min(+0,-0)` may return either zero.
   Both choices are valid per IEEE 754.
 
-## Not Yet Verified Against Flocq
+## Algorithm-Level Coq Proofs (Parametric)
+
+These proofs hold for ALL IEEE 754 format sizes simultaneously.
+
+### Rounder (`rounder_correct.v`)
+
+| Theorem | Status | Description |
+|---------|--------|-------------|
+| `remainder_lt_half` | ✓ Qed | guard=0 → remainder < half |
+| `remainder_eq_half` | ✓ Qed | guard=1, sticky=0 → remainder = half |
+| `remainder_gt_half` | ✓ Qed | guard=1, sticky=1 → remainder > half |
+| `bv_round_NE_correct` | ✓ Qed | RNE correct in all 4 cases |
+| `bv_round_RTZ` | ✓ Qed | RTZ always truncates |
+| `bv_round_RTP_pos` | Admitted | RTP for positive (proof structure clear) |
+
+### Multiply (`multiply_correct.v`)
+
+| Theorem | Status | Description |
+|---------|--------|-------------|
+| `mul_special_cases_complete` | ✓ Qed | NaN/Inf/Zero matches Flocq's Bmult |
+| `mul_special_passthrough` | ✓ Qed | Finite nonzero inputs pass through |
+
+### Remaining for full parametric proof
+
+- Bridge `bv_round` to Flocq's `round` via `Zfloor_div` (key lemma identified)
+- Directed rounding modes RTN, RNA (same structure as RTP)
+- Subnormal rounding (variable position via orderEncode)
+- Overflow/underflow detection
+- Arithmetic core value lemma (bitvector = exact product)
+- Composition into final theorem
+
+## Not Yet Verified
 
 - Float-to-float conversion (`convertFloatToFloat`) — requires two different
   format instantiations in the oracle
