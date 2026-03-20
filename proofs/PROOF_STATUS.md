@@ -72,7 +72,10 @@ not testing.
 
 ## Not Yet Proved
 
-- Full correctness of arithmetic against independent "infinite precision then round" reference
+- Full correctness of arithmetic against independent "infinite precision then round"
+  reference (WIP: `mul_vs_reference` has counterexamples due to bugs in the
+  reference implementation, not in symfpu — the reference's overflow/underflow
+  and subnormal handling needs fixing)
 - `fma` correctness (the correct version; `fmaBroken` is known buggy)
 - `remainder` correctness
 - `roundToIntegral` correctness
