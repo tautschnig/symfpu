@@ -255,6 +255,7 @@ public:
   bitVector modularDecrement() const { return *this - one(getWidth()); }
   bitVector modularAdd(const bitVector &o) const { return *this + o; }
   bitVector modularNegate() const { return -(*this); }
+  bitVector modularSubtract(const bitVector &o) const { return *this - o; }
 
   // --- Sign-extend right shift ---
   bitVector signExtendRightShift(const bitVector &o) const {
@@ -359,3 +360,29 @@ struct ite<z3_backend::proposition, z3_backend::bitVector<false>> {
 } // namespace symfpu
 
 #endif
+
+// Additional operations required by the experimental branch
+
+namespace symfpu {
+
+// ITE specialization for bool condition with z3 bitVectors
+// (needed by expandingAddWithCarryIn when called with bool prop)
+template <>
+struct ite<bool, z3_backend::bitVector<true>> {
+  static z3_backend::bitVector<true> iteOp(const bool &c,
+                                           const z3_backend::bitVector<true> &l,
+                                           const z3_backend::bitVector<true> &r) {
+    return c ? l : r;
+  }
+};
+
+template <>
+struct ite<bool, z3_backend::bitVector<false>> {
+  static z3_backend::bitVector<false> iteOp(const bool &c,
+                                            const z3_backend::bitVector<false> &l,
+                                            const z3_backend::bitVector<false> &r) {
+    return c ? l : r;
+  }
+};
+
+} // namespace symfpu
