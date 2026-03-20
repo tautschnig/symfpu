@@ -44,7 +44,7 @@ output tables are compared for every packed bit pattern.
 Symfpu's output matches Flocq's formally verified IEEE 754 implementation
 for **every non-NaN input**, across **all rounding modes**, for:
 
-### 8-bit format (mw=3, ew=4, prec=4, emax=8) — 36/36 PASS
+### 8-bit format (mw=3, ew=4, prec=4, emax=8) — 37/37 PASS
 
 | Operation | Entries per rm | Rounding modes | Total | Result |
 |-----------|---------------|----------------|-------|--------|
@@ -56,13 +56,14 @@ for **every non-NaN input**, across **all rounding modes**, for:
 | compare | 65,536 | — | 65,536 | ✓ |
 | max | 65,536 | — | 65,536 | ✓ |
 | min | 65,536 | — | 65,536 | ✓ |
+| **remainder** | **65,536** | **—** | **65,536** | **✓** |
 | add | 65,536 | ×5 | 327,680 | ✓ |
 | mul | 65,536 | ×5 | 327,680 | ✓ |
 | div | 65,536 | ×5 | 327,680 | ✓ |
 | **fma** | **16,777,216** | **×5** | **83,886,080** | **✓** |
-| **TOTAL** | | | **~85,069,056** | **ALL PASS** |
+| **TOTAL** | | | **~85,134,592** | **ALL PASS** |
 
-### 10-bit format (mw=4, ew=5, prec=5, emax=16) — 31/31 PASS
+### 10-bit format (mw=4, ew=5, prec=5, emax=16) — 32/32 PASS
 
 | Operation | Entries per rm | Rounding modes | Total | Result |
 |-----------|---------------|----------------|-------|--------|
@@ -74,11 +75,12 @@ for **every non-NaN input**, across **all rounding modes**, for:
 | compare | 1,048,576 | — | 1,048,576 | ✓ |
 | max | 1,048,576 | — | 1,048,576 | ✓ |
 | min | 1,048,576 | — | 1,048,576 | ✓ |
+| **remainder** | **1,048,576** | **—** | **1,048,576** | **✓** |
 | add | 1,048,576 | ×5 | 5,242,880 | ✓ |
 | mul | 1,048,576 | ×5 | 5,242,880 | ✓ |
 | div | 1,048,576 | ×5 | 5,242,880 | ✓ |
 | fma | — | — | skipped (n³) | — |
-| **TOTAL** | | | **~17,840,680** | **ALL PASS** |
+| **TOTAL** | | | **~18,889,256** | **ALL PASS** |
 
 ### Accepted differences (not bugs)
 
@@ -89,8 +91,6 @@ for **every non-NaN input**, across **all rounding modes**, for:
 
 ## Not Yet Verified Against Flocq
 
-- `remainder` — Flocq does not expose a direct `Brem` in BinarySingleNaN;
-  would need custom implementation
 - Float-to-float conversion (`convertFloatToFloat`) — requires two different
   format instantiations in the oracle
 - Float↔BV conversions (`convertUBVToFloat`, `convertSBVToFloat`,
