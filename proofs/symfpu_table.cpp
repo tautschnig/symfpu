@@ -1,6 +1,5 @@
 /*
-** symfpu_table.cpp — Fast binary output of symfpu results.
-** Binary format: sequence of 16-bit LE values.
+** symfpu_table.cpp — Binary output of symfpu results for all operations.
 ** Usage: ./symfpu_table <mw> <ew> <op> [rm]
 */
 
@@ -11,7 +10,12 @@
 #include "symfpu/core/multiply.h"
 #include "symfpu/core/divide.h"
 #include "symfpu/core/sqrt.h"
+#include "symfpu/core/fma.h"
+#include "symfpu/core/remainder.h"
 #include "symfpu/core/sign.h"
+#include "symfpu/core/compare.h"
+#include "symfpu/core/classify.h"
+#include "symfpu/core/convert.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -36,9 +40,8 @@ static rm rm_of_int(int i) {
   }
 }
 
-static void out_val(uint16_t v) {
-  fwrite(&v, 2, 1, stdout);
-}
+static void out16(uint16_t v) { fwrite(&v, 2, 1, stdout); }
+static void out16s(int16_t v) { fwrite(&v, 2, 1, stdout); }
 
 int main(int argc, char **argv) {
   if (argc < 4) { fprintf(stderr, "Usage: %s <mw> <ew> <op> [rm]\n", argv[0]); return 1; }
@@ -49,46 +52,84 @@ int main(int argc, char **argv) {
   int rmi = argc > 4 ? atoi(argv[4]) : -1;
 
   fpt fmt(ew, mw + 1);
-  int packed_width = 1 + ew + mw;
-  int num_values = 1 << packed_width;
+  int pw = 1 + ew + mw;
+  int N = 1 << pw;
+
+  auto pk = [&](const uf &u) -> uint16_t { return (uint16_t)symfpu::pack<traits>(fmt, u).contents(); };
+  auto up = [&](int a) -> uf { return symfpu::unpack<traits>(fmt, ubv(pw, a)); };
 
   if (strcmp(op, "roundtrip") == 0) {
-    for (int a = 0; a < num_values; a++)
-      out_val((uint16_t)symfpu::pack<traits>(fmt, symfpu::unpack<traits>(fmt, ubv(packed_width, a))).contents());
+    for (int a = 0; a < N; a++) out16(pk(up(a)));
   } else if (strcmp(op, "neg") == 0) {
-    for (int a = 0; a < num_values; a++) {
-      uf ua(symfpu::unpack<traits>(fmt, ubv(packed_width, a)));
-      out_val((uint16_t)symfpu::pack<traits>(fmt, symfpu::negate<traits>(fmt, ua)).contents());
-    }
+    for (int a = 0; a < N; a++) out16(pk(symfpu::negate<traits>(fmt, up(a))));
   } else if (strcmp(op, "abs") == 0) {
-    for (int a = 0; a < num_values; a++) {
-      uf ua(symfpu::unpack<traits>(fmt, ubv(packed_width, a)));
-      out_val((uint16_t)symfpu::pack<traits>(fmt, symfpu::absolute<traits>(fmt, ua)).contents());
-    }
+    for (int a = 0; a < N; a++) out16(pk(symfpu::absolute<traits>(fmt, up(a))));
   } else if (strcmp(op, "sqrt") == 0) {
     rm r = rm_of_int(rmi);
-    for (int a = 0; a < num_values; a++) {
-      uf ua(symfpu::unpack<traits>(fmt, ubv(packed_width, a)));
-      out_val((uint16_t)symfpu::pack<traits>(fmt, symfpu::sqrt<traits>(fmt, r, ua)).contents());
+    for (int a = 0; a < N; a++) out16(pk(symfpu::sqrt<traits>(fmt, r, up(a))));
+  } else if (strcmp(op, "rti") == 0) {
+    rm r = rm_of_int(rmi);
+    for (int a = 0; a < N; a++) out16(pk(symfpu::roundToIntegral<traits>(fmt, r, up(a))));
+  } else if (strcmp(op, "compare") == 0) {
+    for (int a = 0; a < N; a++) {
+      uf ua = up(a);
+      for (int b = 0; b < N; b++) {
+        uf ub = up(b);
+        // -1=Lt, 0=Eq, 1=Gt, 2=unordered
+        bool is_nan_a = symfpu::isNaN<traits>(fmt, ua);
+        bool is_nan_b = symfpu::isNaN<traits>(fmt, ub);
+        if (is_nan_a || is_nan_b) { out16s(2); continue; }
+        bool lt = symfpu::lessThan<traits>(fmt, ua, ub);
+        bool eq = symfpu::ieee754Equal<traits>(fmt, ua, ub);
+        if (lt) out16s(-1);
+        else if (eq) out16s(0);
+        else out16s(1);
+      }
+    }
+  } else if (strcmp(op, "max") == 0) {
+    for (int a = 0; a < N; a++) {
+      uf ua = up(a);
+      for (int b = 0; b < N; b++) {
+        uf ub = up(b);
+        uf result = symfpu::max<traits>(fmt, ua, ub, prop(false));
+        out16(pk(result));
+      }
+    }
+  } else if (strcmp(op, "min") == 0) {
+    for (int a = 0; a < N; a++) {
+      uf ua = up(a);
+      for (int b = 0; b < N; b++) {
+        uf ub = up(b);
+        uf result = symfpu::min<traits>(fmt, ua, ub, prop(false));
+        out16(pk(result));
+      }
     }
   } else if (strcmp(op, "add") == 0 || strcmp(op, "mul") == 0 || strcmp(op, "div") == 0) {
     rm r = rm_of_int(rmi);
-    for (int a = 0; a < num_values; a++) {
-      if (a % 1000 == 0)
-        fprintf(stderr, "\r%s rm=%d: %d/%d (%.1f%%)", op, rmi, a, num_values,
-                100.0 * a / num_values);
-      uf ua(symfpu::unpack<traits>(fmt, ubv(packed_width, a)));
-      for (int b = 0; b < num_values; b++) {
-        uf ub(symfpu::unpack<traits>(fmt, ubv(packed_width, b)));
+    for (int a = 0; a < N; a++) {
+      uf ua = up(a);
+      for (int b = 0; b < N; b++) {
+        uf ub = up(b);
         uf result = (strcmp(op, "add") == 0) ?
           symfpu::add<traits>(fmt, r, ua, ub, prop(true)) :
           (strcmp(op, "mul") == 0) ?
           symfpu::multiply<traits>(fmt, r, ua, ub) :
           symfpu::divide<traits>(fmt, r, ua, ub);
-        out_val((uint16_t)symfpu::pack<traits>(fmt, result).contents());
+        out16(pk(result));
       }
     }
-    fprintf(stderr, "\r%s rm=%d: done                    \n", op, rmi);
+  } else if (strcmp(op, "fma") == 0) {
+    rm r = rm_of_int(rmi);
+    for (int a = 0; a < N; a++) {
+      uf ua = up(a);
+      for (int b = 0; b < N; b++) {
+        uf ub = up(b);
+        for (int c = 0; c < N; c++) {
+          uf uc = up(c);
+          out16(pk(symfpu::fma<traits>(fmt, r, ua, ub, uc)));
+        }
+      }
+    }
   } else {
     fprintf(stderr, "Unknown op: %s\n", op);
     return 1;

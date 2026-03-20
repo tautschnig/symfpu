@@ -10,6 +10,8 @@ type comparison =
 | Lt
 | Gt
 
+val compOpp : comparison -> comparison
+
 val eqb : bool -> bool -> bool
 
 module Pos :
@@ -169,6 +171,8 @@ val shl_align :
   Big_int_Z.big_int -> Big_int_Z.big_int -> Big_int_Z.big_int ->
   Big_int_Z.big_int * Big_int_Z.big_int
 
+val sFcompare : spec_float -> spec_float -> comparison option
+
 val cond_Zopp : bool -> Big_int_Z.big_int -> Big_int_Z.big_int
 
 val new_location_even : Big_int_Z.big_int -> Big_int_Z.big_int -> location
@@ -221,6 +225,9 @@ type binary_float =
 val sF2B :
   Big_int_Z.big_int -> Big_int_Z.big_int -> spec_float -> binary_float
 
+val b2SF :
+  Big_int_Z.big_int -> Big_int_Z.big_int -> binary_float -> spec_float
+
 val bsign : Big_int_Z.big_int -> Big_int_Z.big_int -> binary_float -> bool
 
 val is_nan : Big_int_Z.big_int -> Big_int_Z.big_int -> binary_float -> bool
@@ -230,6 +237,10 @@ val bopp :
 
 val babs :
   Big_int_Z.big_int -> Big_int_Z.big_int -> binary_float -> binary_float
+
+val bcompare :
+  Big_int_Z.big_int -> Big_int_Z.big_int -> binary_float -> binary_float ->
+  comparison option
 
 type mode =
 | Mode_NE
@@ -294,6 +305,21 @@ val bsqrt :
   Big_int_Z.big_int -> Big_int_Z.big_int -> mode -> binary_float ->
   binary_float
 
+val sFnearbyint_binary_aux :
+  Big_int_Z.big_int -> mode -> bool -> Big_int_Z.big_int -> Big_int_Z.big_int
+  -> Big_int_Z.big_int
+
+val sFnearbyint_binary :
+  Big_int_Z.big_int -> Big_int_Z.big_int -> mode -> bool -> Big_int_Z.big_int
+  -> Big_int_Z.big_int -> spec_float
+
+val bnearbyint :
+  Big_int_Z.big_int -> Big_int_Z.big_int -> mode -> binary_float ->
+  binary_float
+
+val btrunc :
+  Big_int_Z.big_int -> Big_int_Z.big_int -> binary_float -> Big_int_Z.big_int
+
 type full_float =
 | F754_zero of bool
 | F754_infinity of bool
@@ -331,8 +357,6 @@ val binary_float_of_bits_aux :
 
 val binary_float_of_bits :
   Big_int_Z.big_int -> Big_int_Z.big_int -> Big_int_Z.big_int -> binary_float0
-
-val make_nan : Big_int_Z.big_int -> Big_int_Z.big_int -> binary_float0
 
 val unpack :
   Big_int_Z.big_int -> Big_int_Z.big_int -> Big_int_Z.big_int -> binary_float
@@ -374,6 +398,26 @@ val oracle_abs :
   Big_int_Z.big_int -> Big_int_Z.big_int -> Big_int_Z.big_int ->
   Big_int_Z.big_int
 
+val oracle_rti :
+  Big_int_Z.big_int -> Big_int_Z.big_int -> Big_int_Z.big_int ->
+  Big_int_Z.big_int -> Big_int_Z.big_int
+
+val oracle_compare :
+  Big_int_Z.big_int -> Big_int_Z.big_int -> Big_int_Z.big_int ->
+  Big_int_Z.big_int -> Big_int_Z.big_int
+
+val oracle_max :
+  Big_int_Z.big_int -> Big_int_Z.big_int -> Big_int_Z.big_int ->
+  Big_int_Z.big_int -> Big_int_Z.big_int
+
+val oracle_min :
+  Big_int_Z.big_int -> Big_int_Z.big_int -> Big_int_Z.big_int ->
+  Big_int_Z.big_int -> Big_int_Z.big_int
+
 val oracle_roundtrip :
+  Big_int_Z.big_int -> Big_int_Z.big_int -> Big_int_Z.big_int ->
+  Big_int_Z.big_int
+
+val oracle_to_int :
   Big_int_Z.big_int -> Big_int_Z.big_int -> Big_int_Z.big_int ->
   Big_int_Z.big_int

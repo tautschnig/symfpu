@@ -1,4 +1,4 @@
-(* flocq_table.ml — Fast binary output of Flocq oracle results *)
+(* flocq_table.ml — Binary output of Flocq oracle results *)
 
 open Flocq_extracted
 
@@ -14,43 +14,56 @@ let () =
   let num_values = 1 lsl packed_width in
   let zmw = z_of_int mw in
   let zew = z_of_int ew in
-  let add = oracle_add zmw zew in
-  let mul = oracle_mul zmw zew in
-  let div = oracle_div zmw zew in
-  let sqrt = oracle_sqrt zmw zew in
-  let neg = oracle_neg zmw zew in
-  let abs_ = oracle_abs zmw zew in
-  let rt = oracle_roundtrip zmw zew in
   let buf = Bytes.create 2 in
-  let out_val v =
-    (* Write as 16-bit little-endian *)
-    Bytes.set_uint16_le buf 0 v;
-    output_bytes stdout buf
-  in
+  let out_val v = Bytes.set_uint16_le buf 0 v; output_bytes stdout buf in
+  let out_signed v = Bytes.set_int16_le buf 0 v; output_bytes stdout buf in
+  let za i = z_of_int i in
+  let zrm = z_of_int rm_int in
   match op with
   | "roundtrip" ->
-    for a = 0 to num_values - 1 do out_val (int_of_z (rt (z_of_int a))) done
+    for a = 0 to num_values - 1 do out_val (int_of_z (oracle_roundtrip zmw zew (za a))) done
   | "neg" ->
-    for a = 0 to num_values - 1 do out_val (int_of_z (neg (z_of_int a))) done
+    for a = 0 to num_values - 1 do out_val (int_of_z (oracle_neg zmw zew (za a))) done
   | "abs" ->
-    for a = 0 to num_values - 1 do out_val (int_of_z (abs_ (z_of_int a))) done
+    for a = 0 to num_values - 1 do out_val (int_of_z (oracle_abs zmw zew (za a))) done
   | "sqrt" ->
-    assert (rm_int >= 0);
-    let zrm = z_of_int rm_int in
+    for a = 0 to num_values - 1 do out_val (int_of_z (oracle_sqrt zmw zew zrm (za a))) done
+  | "rti" ->
+    for a = 0 to num_values - 1 do out_val (int_of_z (oracle_rti zmw zew zrm (za a))) done
+  | "compare" ->
     for a = 0 to num_values - 1 do
-      out_val (int_of_z (sqrt zrm (z_of_int a)))
+      for b = 0 to num_values - 1 do
+        out_signed (int_of_z (oracle_compare zmw zew (za a) (za b)))
+      done
+    done
+  | "max" ->
+    for a = 0 to num_values - 1 do
+      for b = 0 to num_values - 1 do
+        out_val (int_of_z (oracle_max zmw zew (za a) (za b)))
+      done
+    done
+  | "min" ->
+    for a = 0 to num_values - 1 do
+      for b = 0 to num_values - 1 do
+        out_val (int_of_z (oracle_min zmw zew (za a) (za b)))
+      done
     done
   | "add" | "mul" | "div" ->
-    assert (rm_int >= 0);
-    let f = match op with "add" -> add | "mul" -> mul | _ -> div in
-    let zrm = z_of_int rm_int in
+    let f = match op with
+      | "add" -> oracle_add zmw zew
+      | "mul" -> oracle_mul zmw zew
+      | _ -> oracle_div zmw zew in
     for a = 0 to num_values - 1 do
-      if a mod 1000 = 0 then
-        Printf.eprintf "\r%s rm=%d: %d/%d (%.1f%%)" op rm_int a num_values
-          (100.0 *. float_of_int a /. float_of_int num_values);
       for b = 0 to num_values - 1 do
-        out_val (int_of_z (f zrm (z_of_int a) (z_of_int b)))
+        out_val (int_of_z (f zrm (za a) (za b)))
       done
-    done;
-    Printf.eprintf "\r%s rm=%d: done                    \n" op rm_int
+    done
+  | "fma" ->
+    for a = 0 to num_values - 1 do
+      for b = 0 to num_values - 1 do
+        for c = 0 to num_values - 1 do
+          out_val (int_of_z (oracle_fma zmw zew zrm (za a) (za b) (za c)))
+        done
+      done
+    done
   | _ -> Printf.eprintf "Unknown op: %s\n" op; exit 1

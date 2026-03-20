@@ -20,6 +20,13 @@ type comparison =
 | Lt
 | Gt
 
+(** val compOpp : comparison -> comparison **)
+
+let compOpp = function
+| Eq -> Eq
+| Lt -> Gt
+| Gt -> Lt
+
 (** val eqb : bool -> bool -> bool **)
 
 let eqb b1 b2 =
@@ -779,6 +786,43 @@ let shl_align mx ex ex' =
     (fun d -> ((shift_pos d mx), ex'))
     (Z.sub ex' ex)
 
+(** val sFcompare : spec_float -> spec_float -> comparison option **)
+
+let sFcompare f1 f2 =
+  match f1 with
+  | S754_zero _ ->
+    (match f2 with
+     | S754_zero _ -> Some Eq
+     | S754_infinity s -> Some (if s then Gt else Lt)
+     | S754_nan -> None
+     | S754_finite (s, _, _) -> Some (if s then Gt else Lt))
+  | S754_infinity s ->
+    (match f2 with
+     | S754_infinity s0 ->
+       Some (if s then if s0 then Eq else Lt else if s0 then Gt else Eq)
+     | S754_nan -> None
+     | _ -> Some (if s then Lt else Gt))
+  | S754_nan -> None
+  | S754_finite (s1, m1, e1) ->
+    (match f2 with
+     | S754_zero _ -> Some (if s1 then Lt else Gt)
+     | S754_infinity s -> Some (if s then Gt else Lt)
+     | S754_nan -> None
+     | S754_finite (s2, m2, e2) ->
+       Some
+         (if s1
+          then if s2
+               then (match Z.compare e1 e2 with
+                     | Eq -> compOpp (Coq_Pos.compare_cont Eq m1 m2)
+                     | Lt -> Gt
+                     | Gt -> Lt)
+               else Lt
+          else if s2
+               then Gt
+               else (match Z.compare e1 e2 with
+                     | Eq -> Coq_Pos.compare_cont Eq m1 m2
+                     | x -> x)))
+
 (** val cond_Zopp : bool -> Big_int_Z.big_int -> Big_int_Z.big_int **)
 
 let cond_Zopp b m =
@@ -952,6 +996,15 @@ let sF2B _ _ = function
 | S754_nan -> B754_nan
 | S754_finite (s, m, e) -> B754_finite (s, m, e)
 
+(** val b2SF :
+    Big_int_Z.big_int -> Big_int_Z.big_int -> binary_float -> spec_float **)
+
+let b2SF _ _ = function
+| B754_zero s -> S754_zero s
+| B754_infinity s -> S754_infinity s
+| B754_nan -> S754_nan
+| B754_finite (s, m, e) -> S754_finite (s, m, e)
+
 (** val bsign :
     Big_int_Z.big_int -> Big_int_Z.big_int -> binary_float -> bool **)
 
@@ -985,6 +1038,13 @@ let babs _ _ x = match x with
 | B754_infinity _ -> B754_infinity false
 | B754_nan -> x
 | B754_finite (_, mx, ex) -> B754_finite (false, mx, ex)
+
+(** val bcompare :
+    Big_int_Z.big_int -> Big_int_Z.big_int -> binary_float -> binary_float ->
+    comparison option **)
+
+let bcompare prec emax f1 f2 =
+  sFcompare (b2SF prec emax f1) (b2SF prec emax f2)
 
 type mode =
 | Mode_NE
@@ -1272,6 +1332,61 @@ let bsqrt prec emax m x = match x with
          (let (p, lz) = sFsqrt_core_binary prec emax mx ex in
           let (mz, ez) = p in binary_round_aux prec emax m false mz ez lz)
 
+(** val sFnearbyint_binary_aux :
+    Big_int_Z.big_int -> mode -> bool -> Big_int_Z.big_int ->
+    Big_int_Z.big_int -> Big_int_Z.big_int **)
+
+let sFnearbyint_binary_aux prec m sx mx ex =
+  if Z.leb Big_int_Z.zero_big_int ex
+  then Z.mul mx
+         (Z.pow (Big_int_Z.mult_int_big_int 2 Big_int_Z.unit_big_int) ex)
+  else let mrs = { shr_m = mx; shr_r = false; shr_s = false } in
+       let mrs' =
+         if Z.ltb ex (Z.opp prec)
+         then { shr_m = Big_int_Z.zero_big_int; shr_r = false; shr_s = true }
+         else fst (shr mrs ex (Z.opp ex))
+       in
+       let l' = loc_of_shr_record mrs' in
+       let mx' = mrs'.shr_m in choice_mode m sx mx' l'
+
+(** val sFnearbyint_binary :
+    Big_int_Z.big_int -> Big_int_Z.big_int -> mode -> bool ->
+    Big_int_Z.big_int -> Big_int_Z.big_int -> spec_float **)
+
+let sFnearbyint_binary prec emax m sx mx ex =
+  if Z.leb Big_int_Z.zero_big_int ex
+  then S754_finite (sx, mx, ex)
+  else let mx'' = sFnearbyint_binary_aux prec m sx mx ex in
+       ((fun fO fp fn z -> let s = Big_int_Z.sign_big_int z in
+  if s = 0 then fO () else if s > 0 then fp z
+  else fn (Big_int_Z.minus_big_int z))
+          (fun _ -> S754_zero sx)
+          (fun n ->
+          let (mx''', ex''') =
+            shl_align_fexp prec emax n Big_int_Z.zero_big_int
+          in
+          S754_finite (sx, mx''', ex'''))
+          (fun _ -> S754_nan)
+          mx'')
+
+(** val bnearbyint :
+    Big_int_Z.big_int -> Big_int_Z.big_int -> mode -> binary_float ->
+    binary_float **)
+
+let bnearbyint prec emax md = function
+| B754_finite (s, m, e) ->
+  sF2B prec emax (sFnearbyint_binary prec emax md s m e)
+| x0 -> x0
+
+(** val btrunc :
+    Big_int_Z.big_int -> Big_int_Z.big_int -> binary_float ->
+    Big_int_Z.big_int **)
+
+let btrunc prec _ = function
+| B754_finite (s, m, e) ->
+  cond_Zopp s (sFnearbyint_binary_aux prec Mode_ZR s m e)
+| _ -> Big_int_Z.zero_big_int
+
 type full_float =
 | F754_zero of bool
 | F754_infinity of bool
@@ -1419,11 +1534,6 @@ let binary_float_of_bits mw ew x =
   in
   fF2B prec emax (binary_float_of_bits_aux mw ew x)
 
-(** val make_nan : Big_int_Z.big_int -> Big_int_Z.big_int -> binary_float0 **)
-
-let make_nan _ _ =
-  B754_nan0 (false, Big_int_Z.unit_big_int)
-
 (** val unpack :
     Big_int_Z.big_int -> Big_int_Z.big_int -> Big_int_Z.big_int ->
     binary_float **)
@@ -1446,7 +1556,9 @@ let bsn_to_bin mw ew x =
     Z.pow (Big_int_Z.mult_int_big_int 2 Big_int_Z.unit_big_int)
       (Z.sub ew Big_int_Z.unit_big_int)
   in
-  if is_nan prec emax x then make_nan prec emax else bSN2B' prec emax x
+  if is_nan prec emax x
+  then B754_nan0 (false, Big_int_Z.unit_big_int)
+  else bSN2B' prec emax x
 
 (** val pack :
     Big_int_Z.big_int -> Big_int_Z.big_int -> binary_float ->
@@ -1587,6 +1699,90 @@ let oracle_abs mw ew a =
   in
   pack mw ew (babs prec emax (unpack mw ew a))
 
+(** val oracle_rti :
+    Big_int_Z.big_int -> Big_int_Z.big_int -> Big_int_Z.big_int ->
+    Big_int_Z.big_int -> Big_int_Z.big_int **)
+
+let oracle_rti mw ew rm a =
+  let prec = Z.add mw Big_int_Z.unit_big_int in
+  let emax =
+    Z.pow (Big_int_Z.mult_int_big_int 2 Big_int_Z.unit_big_int)
+      (Z.sub ew Big_int_Z.unit_big_int)
+  in
+  pack mw ew (bnearbyint prec emax (rm_of_int rm) (unpack mw ew a))
+
+(** val oracle_compare :
+    Big_int_Z.big_int -> Big_int_Z.big_int -> Big_int_Z.big_int ->
+    Big_int_Z.big_int -> Big_int_Z.big_int **)
+
+let oracle_compare mw ew a b =
+  let prec = Z.add mw Big_int_Z.unit_big_int in
+  let emax =
+    Z.pow (Big_int_Z.mult_int_big_int 2 Big_int_Z.unit_big_int)
+      (Z.sub ew Big_int_Z.unit_big_int)
+  in
+  (match bcompare prec emax (unpack mw ew a) (unpack mw ew b) with
+   | Some c ->
+     (match c with
+      | Eq -> Big_int_Z.zero_big_int
+      | Lt -> Big_int_Z.minus_big_int Big_int_Z.unit_big_int
+      | Gt -> Big_int_Z.unit_big_int)
+   | None -> (Big_int_Z.mult_int_big_int 2 Big_int_Z.unit_big_int))
+
+(** val oracle_max :
+    Big_int_Z.big_int -> Big_int_Z.big_int -> Big_int_Z.big_int ->
+    Big_int_Z.big_int -> Big_int_Z.big_int **)
+
+let oracle_max mw ew a b =
+  let prec = Z.add mw Big_int_Z.unit_big_int in
+  let emax =
+    Z.pow (Big_int_Z.mult_int_big_int 2 Big_int_Z.unit_big_int)
+      (Z.sub ew Big_int_Z.unit_big_int)
+  in
+  let ua = unpack mw ew a in
+  let ub = unpack mw ew b in
+  if is_nan prec emax ua
+  then if is_nan prec emax ub then pack mw ew B754_nan else b
+  else if is_nan prec emax ub
+       then a
+       else (match bcompare prec emax ua ub with
+             | Some c ->
+               (match c with
+                | Eq ->
+                  (match ua with
+                   | B754_zero s -> if s then b else a
+                   | _ -> a)
+                | Lt -> b
+                | Gt -> a)
+             | None -> a)
+
+(** val oracle_min :
+    Big_int_Z.big_int -> Big_int_Z.big_int -> Big_int_Z.big_int ->
+    Big_int_Z.big_int -> Big_int_Z.big_int **)
+
+let oracle_min mw ew a b =
+  let prec = Z.add mw Big_int_Z.unit_big_int in
+  let emax =
+    Z.pow (Big_int_Z.mult_int_big_int 2 Big_int_Z.unit_big_int)
+      (Z.sub ew Big_int_Z.unit_big_int)
+  in
+  let ua = unpack mw ew a in
+  let ub = unpack mw ew b in
+  if is_nan prec emax ua
+  then if is_nan prec emax ub then pack mw ew B754_nan else b
+  else if is_nan prec emax ub
+       then a
+       else (match bcompare prec emax ua ub with
+             | Some c ->
+               (match c with
+                | Eq ->
+                  (match ua with
+                   | B754_zero s -> if s then a else b
+                   | _ -> a)
+                | Lt -> a
+                | Gt -> b)
+             | None -> a)
+
 (** val oracle_roundtrip :
     Big_int_Z.big_int -> Big_int_Z.big_int -> Big_int_Z.big_int ->
     Big_int_Z.big_int **)
@@ -1594,3 +1790,15 @@ let oracle_abs mw ew a =
 let oracle_roundtrip mw ew a =
   let unpack_bin = binary_float_of_bits mw ew in
   bits_of_binary_float mw ew (unpack_bin a)
+
+(** val oracle_to_int :
+    Big_int_Z.big_int -> Big_int_Z.big_int -> Big_int_Z.big_int ->
+    Big_int_Z.big_int **)
+
+let oracle_to_int mw ew a =
+  let prec = Z.add mw Big_int_Z.unit_big_int in
+  let emax =
+    Z.pow (Big_int_Z.mult_int_big_int 2 Big_int_Z.unit_big_int)
+      (Z.sub ew Big_int_Z.unit_big_int)
+  in
+  btrunc prec emax (unpack mw ew a)

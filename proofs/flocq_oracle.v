@@ -1,7 +1,5 @@
 (*
-** flocq_oracle.v
-**
-** Uses Flocq as a trusted IEEE 754 oracle.
+** flocq_oracle.v — Flocq IEEE 754 oracle, covering all operations.
 *)
 
 Require Import ZArith.
@@ -11,16 +9,6 @@ Require Import Flocq.IEEE754.BinarySingleNaN.
 Require Import Flocq.IEEE754.Bits.
 
 Open Scope Z_scope.
-
-(* Canonical NaN — defined outside any section to avoid implicit arg issues *)
-Definition make_nan (p e : Z) (Hp : 1 < p) : Binary.binary_float p e.
-Proof.
-  apply (@Binary.B754_nan p e false 1).
-  unfold nan_pl. apply Z.ltb_lt. simpl.
-  assert (2 <= p) by lia.
-  assert (2^2 <= 2^p) by (apply Z.pow_le_mono_r; lia).
-  simpl in *. lia.
-Defined.
 
 Section Oracle.
 
@@ -40,12 +28,21 @@ Let unpack_bin := binary_float_of_bits mw ew mw_pos ew_pos Hplt.
 Let pack_bin := bits_of_binary_float mw ew.
 Let bsn := BinarySingleNaN.binary_float prec emax.
 
+(* Canonical NaN for BSN→Binary conversion *)
+Lemma canon_nan_pl : nan_pl prec 1 = true.
+Proof.
+  unfold nan_pl. apply Z.ltb_lt. simpl.
+  assert (2 <= prec) by lia.
+  assert (2^2 <= 2^prec) by (apply Z.pow_le_mono_r; lia).
+  simpl in *. lia.
+Qed.
+
 Definition unpack (z : Z) : bsn := B2BSN prec emax (unpack_bin z).
 
 Definition bsn_to_bin (x : bsn) : bf :=
   match BinarySingleNaN.is_nan x as b return (BinarySingleNaN.is_nan x = b -> bf) with
   | false => fun H => BSN2B' prec emax x H
-  | true => fun _ => make_nan prec emax Hp1
+  | true => fun _ => @Binary.B754_nan prec emax false 1 canon_nan_pl
   end eq_refl.
 
 Definition pack (x : bsn) : Z := pack_bin (bsn_to_bin x).
@@ -56,44 +53,83 @@ Definition rm_of_int (i : Z) : mode :=
   | 3 => mode_DN | 4 => mode_ZR | _ => mode_NE
   end.
 
+(* Arithmetic *)
 Definition oracle_add (rm a b : Z) : Z :=
-  pack (BinarySingleNaN.Bplus (rm_of_int rm) (unpack a) (unpack b)).
+  pack (Bplus (rm_of_int rm) (unpack a) (unpack b)).
 Definition oracle_mul (rm a b : Z) : Z :=
-  pack (BinarySingleNaN.Bmult (rm_of_int rm) (unpack a) (unpack b)).
+  pack (Bmult (rm_of_int rm) (unpack a) (unpack b)).
 Definition oracle_div (rm a b : Z) : Z :=
-  pack (BinarySingleNaN.Bdiv (rm_of_int rm) (unpack a) (unpack b)).
+  pack (Bdiv (rm_of_int rm) (unpack a) (unpack b)).
 Definition oracle_sqrt (rm a : Z) : Z :=
-  pack (BinarySingleNaN.Bsqrt (rm_of_int rm) (unpack a)).
+  pack (Bsqrt (rm_of_int rm) (unpack a)).
 Definition oracle_fma (rm a b c : Z) : Z :=
-  pack (BinarySingleNaN.Bfma (rm_of_int rm) (unpack a) (unpack b) (unpack c)).
-Definition oracle_neg (a : Z) : Z := pack (BinarySingleNaN.Bopp (unpack a)).
-Definition oracle_abs (a : Z) : Z := pack (BinarySingleNaN.Babs (unpack a)).
+  pack (Bfma (rm_of_int rm) (unpack a) (unpack b) (unpack c)).
+
+(* Sign *)
+Definition oracle_neg (a : Z) : Z := pack (Bopp (unpack a)).
+Definition oracle_abs (a : Z) : Z := pack (Babs (unpack a)).
+
+(* Round to integral *)
+Definition oracle_rti (rm a : Z) : Z :=
+  pack (Bnearbyint (rm_of_int rm) (unpack a)).
+
+(* Comparison: returns -1 (Lt), 0 (Eq), 1 (Gt), 2 (unordered/NaN) *)
+Definition oracle_compare (a b : Z) : Z :=
+  match Bcompare (unpack a) (unpack b) with
+  | Some Eq => 0
+  | Some Lt => -1
+  | Some Gt => 1
+  | None => 2
+  end.
+
+(* Max/Min: SMT-LIB semantics — max(NaN,x)=x, max(x,NaN)=x *)
+Definition oracle_max (a b : Z) : Z :=
+  let ua := unpack a in
+  let ub := unpack b in
+  match BinarySingleNaN.is_nan ua, BinarySingleNaN.is_nan ub with
+  | true, true => pack B754_nan
+  | true, false => b
+  | false, true => a
+  | false, false =>
+    match Bcompare ua ub with
+    | Some Gt => a
+    | Some Lt => b
+    | Some Eq =>
+      match ua with B754_zero true => b | _ => a end
+    | None => a (* unreachable *)
+    end
+  end.
+
+Definition oracle_min (a b : Z) : Z :=
+  let ua := unpack a in
+  let ub := unpack b in
+  match BinarySingleNaN.is_nan ua, BinarySingleNaN.is_nan ub with
+  | true, true => pack B754_nan
+  | true, false => b
+  | false, true => a
+  | false, false =>
+    match Bcompare ua ub with
+    | Some Lt => a
+    | Some Gt => b
+    | Some Eq =>
+      match ua with B754_zero false => b | _ => a end
+    | None => a
+    end
+  end.
+
+(* Roundtrip *)
 Definition oracle_roundtrip (a : Z) : Z := pack_bin (unpack_bin a).
+
+(* Float to integer (truncation) *)
+Definition oracle_to_int (a : Z) : Z := Btrunc (unpack a).
 
 End Oracle.
 
-(* Format (3,6): mw=2, ew=3, prec=3, emax=4, 6-bit, 64 values *)
-Lemma mw2p : 0 < 2. lia. Qed.
-Lemma ew3p : 0 < 3. lia. Qed.
-Lemma p31 : 1 < 2+1. lia. Qed.
-Lemma p3g : FLX.Prec_gt_0 (2+1). Proof. unfold FLX.Prec_gt_0. lia. Qed.
-Lemma p3l : Prec_lt_emax (2+1) (2^(3-1)). Proof. unfold Prec_lt_emax. simpl. lia. Qed.
-
-Definition add23 := oracle_add 2 3 mw2p ew3p p31 p3g p3l.
-Definition mul23 := oracle_mul 2 3 mw2p ew3p p31 p3g p3l.
-Definition div23 := oracle_div 2 3 mw2p ew3p p31 p3g p3l.
-Definition sqrt23 := oracle_sqrt 2 3 mw2p ew3p p31 p3g p3l.
-Definition rt23 := oracle_roundtrip 2 3 mw2p ew3p p3l.
-
-Eval vm_compute in (rt23 0).
-Eval vm_compute in (rt23 42).
-Eval vm_compute in (add23 0 0 0).
-Eval vm_compute in (add23 0 12 13).
-Eval vm_compute in (mul23 0 12 13).
-
+(* Extraction *)
 Require Import ExtrOcamlBasic.
 Require Import ExtrOcamlZBigInt.
 Extraction Language OCaml.
 Extraction "flocq_extracted"
   oracle_add oracle_mul oracle_div oracle_sqrt oracle_fma
-  oracle_neg oracle_abs oracle_roundtrip.
+  oracle_neg oracle_abs oracle_rti oracle_compare
+  oracle_max oracle_min oracle_roundtrip oracle_to_int.

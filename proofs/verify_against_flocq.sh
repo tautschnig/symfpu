@@ -1,10 +1,9 @@
 #!/bin/bash
 # verify_against_flocq.sh — Exhaustive comparison of symfpu vs Flocq
-# Usage: ./verify_against_flocq.sh <mw> <ew>
 set -e
 
-MW=$1
-EW=$2
+MW=$1; EW=$2; SKIP_FMA=0
+[ "$3" = "--skip-fma" ] && SKIP_FMA=1
 PACKED=$((1 + EW + MW))
 NVALS=$((1 << PACKED))
 DIR=$(dirname "$0")
@@ -12,81 +11,40 @@ DIR=$(dirname "$0")
 echo "Format: mw=$MW ew=$EW packed=${PACKED}bits ($NVALS values)"
 echo "================================================"
 
-PASS=0
-FAIL=0
+PASS=0; FAIL=0
 
-compare() {
-    local op=$1 rm=$2
-    local label="$op"
-    [ "$rm" != "" ] && label="$op rm=$rm"
-
-    local f_file=$(mktemp)
-    local s_file=$(mktemp)
-
-    if [ "$rm" != "" ]; then
-        $DIR/flocq_table $MW $EW $op $rm > "$f_file" 2>/dev/null
-        $DIR/symfpu_table $MW $EW $op $rm > "$s_file" 2>/dev/null
-    else
-        $DIR/flocq_table $MW $EW $op > "$f_file" 2>/dev/null
-        $DIR/symfpu_table $MW $EW $op > "$s_file" 2>/dev/null
-    fi
-
-    # Compare masking NaN payload differences
-    local result
-    result=$(python3 -c "
-import struct, sys
-mw, ew = $MW, $EW
-max_exp = (1 << ew) - 1
-def is_nan(v):
-    return ((v >> mw) & max_exp) == max_exp and (v & ((1 << mw) - 1)) != 0
-
-with open('$f_file', 'rb') as f: fd = f.read()
-with open('$s_file', 'rb') as f: sd = f.read()
-assert len(fd) == len(sd), f'size mismatch {len(fd)} vs {len(sd)}'
-n = len(fd) // 2
-bad = 0
-for i in range(n):
-    fv = struct.unpack_from('<H', fd, i*2)[0]
-    sv = struct.unpack_from('<H', sd, i*2)[0]
-    if fv != sv and not (is_nan(fv) and is_nan(sv)):
-        bad += 1
-        if bad <= 3:
-            print(f'  idx={i}: flocq={fv} symfpu={sv}', file=sys.stderr)
-if bad:
-    print(f'FAIL:{bad}/{n}')
-else:
-    print(f'PASS:{n}')
-" 2>&1)
-
-    rm -f "$f_file" "$s_file"
-
-    if echo "$result" | grep -q "^PASS:"; then
-        local count=$(echo "$result" | grep "^PASS:" | cut -d: -f2)
-        echo "  ✓ $label ($count entries)"
-        PASS=$((PASS + 1))
-    else
-        echo "  ✗ $label: $result"
-        FAIL=$((FAIL + 1))
-    fi
+run_cmp() {
+  local op=$1; shift
+  local label="$op $*"
+  local f=$(mktemp) s=$(mktemp)
+  "$DIR/flocq_table" $MW $EW $op "$@" > "$f" 2>/dev/null
+  "$DIR/symfpu_table" $MW $EW $op "$@" > "$s" 2>/dev/null
+  local result
+  result=$(python3 "$DIR/compare_tables.py" $MW $EW "$f" "$s" 2>&1)
+  local bad=$(echo "$result" | tail -1 | cut -d' ' -f1)
+  local total=$(echo "$result" | tail -1 | cut -d' ' -f2)
+  rm -f "$f" "$s"
+  if [ "$bad" = "0" ]; then
+    echo "  ✓ $label ($total entries)"
+    PASS=$((PASS + 1))
+  else
+    echo "  ✗ $label: $bad mismatches / $total"
+    echo "$result" | grep "idx=" | head -3
+    FAIL=$((FAIL + 1))
+  fi
 }
 
-# Unary ops
-for op in roundtrip neg abs; do
-    compare $op
-done
-
-# Sqrt
-for rm in 0 1 2 3 4; do
-    compare sqrt $rm
-done
-
-# Binary ops
+for op in roundtrip neg abs; do run_cmp $op; done
+for op in sqrt rti; do for rm in 0 1 2 3 4; do run_cmp $op $rm; done; done
+for op in compare max min; do run_cmp $op; done
 for op in add mul div; do
-    for rm in 0 1 2 3 4; do
-        echo -n "  $op rm=$rm... "
-        compare $op $rm
-    done
+  for rm in 0 1 2 3 4; do echo -n "  $op rm=$rm... "; run_cmp $op $rm; done
 done
+if [ $SKIP_FMA -eq 0 ] && [ $NVALS -le 256 ]; then
+  for rm in 0 1 2 3 4; do echo -n "  fma rm=$rm... "; run_cmp fma $rm; done
+elif [ $SKIP_FMA -eq 0 ]; then
+  echo "  (skipping fma: n=$NVALS too large for n³)"
+fi
 
 echo "================================================"
 echo "PASS: $PASS  FAIL: $FAIL"
