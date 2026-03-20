@@ -44,46 +44,61 @@ output tables are compared for every packed bit pattern.
 Symfpu's output matches Flocq's formally verified IEEE 754 implementation
 for **every non-NaN input**, across **all rounding modes**, for:
 
-### 8-bit format (mw=3, ew=4, prec=4, emax=8)
+### 8-bit format (mw=3, ew=4, prec=4, emax=8) — 36/36 PASS
 
-| Operation | Entries checked | Result | Time |
-|-----------|----------------|--------|------|
-| roundtrip | 256 | ✓ MATCH | <1s |
-| negate | 256 | ✓ MATCH | <1s |
-| absolute | 256 | ✓ MATCH | <1s |
-| sqrt (×5 rm) | 5 × 256 | ✓ MATCH | <1s |
-| add (×5 rm) | 5 × 65,536 | ✓ MATCH | ~2s |
-| mul (×5 rm) | 5 × 65,536 | ✓ MATCH | ~2s |
-| div (×5 rm) | 5 × 65,536 | ✓ MATCH | ~2s |
-| **Total** | **~1,049,344** | **✓ ALL MATCH** | **~6s** |
+| Operation | Entries per rm | Rounding modes | Total | Result |
+|-----------|---------------|----------------|-------|--------|
+| roundtrip | 256 | — | 256 | ✓ |
+| negate | 256 | — | 256 | ✓ |
+| absolute | 256 | — | 256 | ✓ |
+| sqrt | 256 | ×5 | 1,280 | ✓ |
+| roundToIntegral | 256 | ×5 | 1,280 | ✓ |
+| compare | 65,536 | — | 65,536 | ✓ |
+| max | 65,536 | — | 65,536 | ✓ |
+| min | 65,536 | — | 65,536 | ✓ |
+| add | 65,536 | ×5 | 327,680 | ✓ |
+| mul | 65,536 | ×5 | 327,680 | ✓ |
+| div | 65,536 | ×5 | 327,680 | ✓ |
+| **fma** | **16,777,216** | **×5** | **83,886,080** | **✓** |
+| **TOTAL** | | | **~85,069,056** | **ALL PASS** |
 
-### 10-bit format (mw=4, ew=5, prec=5, emax=16)
+### 10-bit format (mw=4, ew=5, prec=5, emax=16) — 31/31 PASS
 
-| Operation | Entries checked | Result | Time |
-|-----------|----------------|--------|------|
-| roundtrip | 1,024 | ✓ MATCH | <1s |
-| negate | 1,024 | ✓ MATCH | <1s |
-| absolute | 1,024 | ✓ MATCH | <1s |
-| sqrt (×5 rm) | 5 × 1,024 | ✓ MATCH | <1s |
-| add (×5 rm) | 5 × 1,048,576 | ✓ MATCH | ~30s |
-| mul (×5 rm) | 5 × 1,048,576 | ✓ MATCH | ~30s |
-| div (×5 rm) | 5 × 1,048,576 | ✓ MATCH | ~30s |
-| **Total** | **~15,731,712** | **✓ ALL MATCH** | **~102s** |
+| Operation | Entries per rm | Rounding modes | Total | Result |
+|-----------|---------------|----------------|-------|--------|
+| roundtrip | 1,024 | — | 1,024 | ✓ |
+| negate | 1,024 | — | 1,024 | ✓ |
+| absolute | 1,024 | — | 1,024 | ✓ |
+| sqrt | 1,024 | ×5 | 5,120 | ✓ |
+| roundToIntegral | 1,024 | ×5 | 5,120 | ✓ |
+| compare | 1,048,576 | — | 1,048,576 | ✓ |
+| max | 1,048,576 | — | 1,048,576 | ✓ |
+| min | 1,048,576 | — | 1,048,576 | ✓ |
+| add | 1,048,576 | ×5 | 5,242,880 | ✓ |
+| mul | 1,048,576 | ×5 | 5,242,880 | ✓ |
+| div | 1,048,576 | ×5 | 5,242,880 | ✓ |
+| fma | — | — | skipped (n³) | — |
+| **TOTAL** | | | **~17,840,680** | **ALL PASS** |
 
-### 16-bit format (mw=10, ew=5, IEEE binary16) — estimated
+### Accepted differences (not bugs)
 
-Binary ops (add/mul/div) require ~65536² × 5 ≈ 21.5 billion comparisons.
-Estimated time: ~7 hours per operation. Sqrt verified (NaN-only diffs).
-Not yet run to completion.
+- **NaN payloads**: symfpu canonicalizes all NaNs to a single representation;
+  Flocq preserves payloads. This is implementation-defined per IEEE 754.
+- **±0 in max/min**: `max(+0,-0)` and `min(+0,-0)` may return either zero.
+  Both choices are valid per IEEE 754.
 
 ## Not Yet Verified Against Flocq
 
-- `fma` (Flocq has `Bfma` — oracle is ready, just needs adding to the driver)
-- `remainder` (Flocq may not have a direct equivalent)
-- `roundToIntegral`
-- Conversions (float↔float, float↔BV)
-- `max` / `min`
-- Formats larger than 10-bit exhaustively (binary16 is feasible but slow)
+- `remainder` — Flocq does not expose a direct `Brem` in BinarySingleNaN;
+  would need custom implementation
+- Float-to-float conversion (`convertFloatToFloat`) — requires two different
+  format instantiations in the oracle
+- Float↔BV conversions (`convertUBVToFloat`, `convertSBVToFloat`,
+  `convertFloatToUBV`, `convertFloatToSBV`) — Flocq has `Btrunc` but not
+  the full SMT-LIB conversion semantics
+- Formats larger than 10-bit for binary ops (binary16 feasible for unary ops
+  and sqrt, ~7 hours for each binary op)
+- `fma` for formats larger than 8-bit (n³ scaling)
 
 ## Format Sizes Verified
 
