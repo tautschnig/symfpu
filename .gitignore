@@ -30,3 +30,14 @@
 *.exe
 *.out
 *.app
+proofs/flocq_extracted.cm*
+proofs/flocq_table.cm*
+proofs/*.vo*
+proofs/*.glob
+proofs/*.aux
+.lia.cache
+proofs/.lia.cache
+proofs/flocq_table
+proofs/symfpu_table
+proofs/prove_all
+proofs/smoke_test
