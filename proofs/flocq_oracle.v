@@ -117,11 +117,15 @@ Definition oracle_min (a b : Z) : Z :=
     end
   end.
 
-(* Roundtrip *)
-Definition oracle_roundtrip (a : Z) : Z := pack_bin (unpack_bin a).
+(* Remainder: implemented in OCaml driver using exact rational arithmetic.
+   IEEE 754: rem(x,y) = x - n*y where n = roundTiesToEven(x/y).
+   Flocq BSN lacks cross-format conversion, so we do this in OCaml. *)
 
 (* Float to integer (truncation) *)
 Definition oracle_to_int (a : Z) : Z := Btrunc (unpack a).
+
+(* Roundtrip *)
+Definition oracle_roundtrip (a : Z) : Z := pack_bin (unpack_bin a).
 
 End Oracle.
 

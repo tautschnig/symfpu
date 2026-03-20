@@ -118,7 +118,14 @@ int main(int argc, char **argv) {
         out16(pk(result));
       }
     }
-  } else if (strcmp(op, "fma") == 0) {
+  } else if (strcmp(op, "rem") == 0) {
+    for (int a = 0; a < N; a++) {
+      uf ua = up(a);
+      for (int b = 0; b < N; b++) {
+        uf ub = up(b);
+        out16(pk(symfpu::remainder<traits>(fmt, ua, ub)));
+      }
+    }  } else if (strcmp(op, "fma") == 0) {
     rm r = rm_of_int(rmi);
     for (int a = 0; a < N; a++) {
       uf ua = up(a);

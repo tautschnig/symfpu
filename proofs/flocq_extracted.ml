@@ -1783,14 +1783,6 @@ let oracle_min mw ew a b =
                 | Gt -> b)
              | None -> a)
 
-(** val oracle_roundtrip :
-    Big_int_Z.big_int -> Big_int_Z.big_int -> Big_int_Z.big_int ->
-    Big_int_Z.big_int **)
-
-let oracle_roundtrip mw ew a =
-  let unpack_bin = binary_float_of_bits mw ew in
-  bits_of_binary_float mw ew (unpack_bin a)
-
 (** val oracle_to_int :
     Big_int_Z.big_int -> Big_int_Z.big_int -> Big_int_Z.big_int ->
     Big_int_Z.big_int **)
@@ -1802,3 +1794,11 @@ let oracle_to_int mw ew a =
       (Z.sub ew Big_int_Z.unit_big_int)
   in
   btrunc prec emax (unpack mw ew a)
+
+(** val oracle_roundtrip :
+    Big_int_Z.big_int -> Big_int_Z.big_int -> Big_int_Z.big_int ->
+    Big_int_Z.big_int **)
+
+let oracle_roundtrip mw ew a =
+  let unpack_bin = binary_float_of_bits mw ew in
+  bits_of_binary_float mw ew (unpack_bin a)
