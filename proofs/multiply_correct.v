@@ -79,14 +79,20 @@ Proof. intros. reflexivity. Qed.
 
 Open Scope R_scope.
 
+Lemma IZR_neg_pos : forall p, IZR (Zneg p) = (- IZR (Zpos p))%R.
+Proof. intros. rewrite <- opp_IZR. auto. Qed.
+
 Lemma exact_product_real :
   forall (sx sy : bool) (mx my : positive) (ex ey : Z),
   @F2R Zaux.radix2 {| Fnum := SpecFloat.cond_Zopp sx (Zpos mx); Fexp := ex |} *
   @F2R Zaux.radix2 {| Fnum := SpecFloat.cond_Zopp sy (Zpos my); Fexp := ey |} =
   @F2R Zaux.radix2 {| Fnum := SpecFloat.cond_Zopp (xorb sx sy) (Zpos (mx * my)); Fexp := (ex + ey)%Z |}.
 Proof.
-  intros.
-Admitted.
+  destruct sx, sy; intros; unfold F2R; simpl;
+  rewrite ?IZR_neg_pos, bpow_plus, Pos2Z.inj_mul, mult_IZR; ring.
+Qed.
+
+
 
 
 
@@ -111,7 +117,16 @@ Lemma product_range :
   (2^(prec-1) <= Zpos my < 2^prec)%Z ->
   (2^(2*prec-2) <= Zpos mx * Zpos my < 2^(2*prec))%Z.
 Proof.
-Admitted.
+  intros mx my [Hxlo Hxhi] [Hylo Hyhi].
+  assert (Hpn : (0 <= 2^(prec-1))%Z) by (apply Z.pow_nonneg; unfold FLX.Prec_gt_0 in Hprec; lia).
+  split.
+  - replace (2*prec-2)%Z with ((prec-1) + (prec-1))%Z by lia.
+    rewrite Z.pow_add_r by (unfold FLX.Prec_gt_0 in Hprec; lia).
+    apply Zmult_le_compat; [lia | lia | exact Hpn | exact Hpn].
+  - replace (2*prec)%Z with (prec + prec)%Z by lia.
+    rewrite Z.pow_add_r by (unfold FLX.Prec_gt_0 in Hprec; lia).
+    apply Zmult_lt_compat2; [lia | lia].
+Qed.
 
 (* ============================================================ *)
 (* Rounding the wide product                                     *)
