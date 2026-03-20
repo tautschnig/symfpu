@@ -82,7 +82,75 @@ for **every non-NaN input**, across **all rounding modes**, for:
 | fma | — | — | skipped (n³) | — |
 | **TOTAL** | | | **~18,889,256** | **ALL PASS** |
 
-### Accepted differences (not bugs)
+### Known Bugs in SymFPU (master branch)
+
+The `experimental` branch of this repository contains bug fixes that are NOT
+on `master`. These bugs affect **non-standard IEEE 754 formats** where the
+exponent width is large relative to the significand width. Standard formats
+(binary16/32/64/128) are NOT affected.
+
+### Root cause
+
+SymFPU's algorithms sometimes combine exponent and significand values (e.g.,
+in subnormal rounding, shift amount computation). The code assumes the
+significand is at least as wide as the exponent. When this assumption is
+violated, `matchWidth` attempts to extend a wider value into a narrower one,
+causing:
+- **Symbolic backends** (CVC5, Bitwuzla): assertion failure / crash
+- **Concrete backend** (`simpleExecutable`): silent truncation (may produce
+  wrong results, but often doesn't because the truncated bits are unused)
+
+### Affected operations and formats
+
+Formats where `unpackedExponentWidth + k > significandWidth + k'` for the
+extended format used by each operation:
+
+| Operation | Extended exp width | Extended sig width | Bug when |
+|-----------|-------------------|-------------------|----------|
+| divide | unpackedExp + 2 | sig + 2 | unpackedExp > sig |
+| add | unpackedExp + 1 | sig + 2 | unpackedExp > sig + 1 |
+| sqrt | unpackedExp | sig + 2 | unpackedExp > sig + 2 |
+| multiply | unpackedExp + 1 | sig × 2 | unpackedExp + 1 > sig × 2 (very rare) |
+
+Examples: formats (3,2), (4,3), (5,4), (5,5) trigger divide bugs.
+
+### Impact on our verification
+
+1. **Flocq exhaustive comparison** (Layer 2): Uses `simpleExecutable` backend
+   which silently absorbs width mismatches via 64-bit integer arithmetic.
+   The mathematical algorithm is correct — the bug is only in how BV widths
+   are computed for symbolic backends. Our Flocq comparison **correctly shows
+   the algorithm produces right answers** but **does not test the symbolic
+   encoding**.
+
+2. **Z3 QF_BV proofs** (Layer 1): Our Z3 backend has a workaround
+   (`matchWidth` truncates instead of asserting). This masks the bug —
+   the truncation happens to produce correct results for the properties
+   we tested, but could produce wrong results for other inputs/properties.
+
+3. **Coq proofs** (Layer 3): These prove properties of the abstract rounding
+   algorithm, not the C++ implementation. They are unaffected by the bug.
+
+### Fixes on the `experimental` branch
+
+| Commit | Fix |
+|--------|-----|
+| `4e5aa4d` | Handle exponents longer than significands in rounder |
+| `4dadf6c` | Fix shift amount computation in addition |
+| `37fe5b0` | Handle subnormal square roots |
+| `aeaa3fa` | Fix float-to-float conversion |
+| `367bd46` | Fix divide postcondition for wide exponents |
+| `1d999d7` | Improve unpacked exponent width algorithm |
+
+### Recommendation
+
+The `experimental` branch should be used instead of `master`. Our
+verification should be re-run against it. The Flocq exhaustive comparison
+would still pass (the algorithm is the same), but the Z3 symbolic proofs
+should be re-run without the `matchWidth` workaround to verify the width
+calculations are correct.
+
+## Accepted differences (not bugs)
 
 - **NaN payloads**: symfpu canonicalizes all NaNs to a single representation;
   Flocq preserves payloads. This is implementation-defined per IEEE 754.
