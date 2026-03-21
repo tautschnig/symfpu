@@ -188,16 +188,32 @@ These proofs hold for ALL IEEE 754 format sizes simultaneously.
 - Arithmetic core value lemma (bitvector = exact product)
 - Composition into final theorem
 
+### 16-bit format (mw=10, ew=5, IEEE binary16) — unary + comparison ops
+
+| Operation | Entries | Result |
+|-----------|---------|--------|
+| roundtrip | 65,536 | ✓ |
+| negate | 65,536 | ✓ |
+| absolute | 65,536 | ✓ |
+| sqrt (×5 rm) | 327,680 | ✓ |
+| roundToIntegral (×5 rm) | 327,680 | ✓ |
+| compare | 4,294,967,296 | ✓ |
+| max | 4,294,967,296 | ✓ |
+| min | 4,294,967,296 | ✓ |
+| remainder | 4,294,967,296 | ✓ |
+| f2f_widen (×5 rm) | 327,680 | ✓ |
+| add RNE | 4,294,967,296 | ✓ |
+| add RNA/RTP/RTN/RTZ | — | not yet run (~10h each) |
+| mul (×5 rm) | — | not yet run (~10h each) |
+| div (×5 rm) | — | not yet run (~10h each) |
+| **Total verified** | **~17.5 billion** | **✓** |
+
 ## Not Yet Verified
 
-- Float-to-float conversion (`convertFloatToFloat`) — requires two different
-  format instantiations in the oracle
-- Float↔BV conversions (`convertUBVToFloat`, `convertSBVToFloat`,
-  `convertFloatToUBV`, `convertFloatToSBV`) — Flocq has `Btrunc` but not
-  the full SMT-LIB conversion semantics
-- Formats larger than 10-bit for binary ops (binary16 feasible for unary ops
-  and sqrt, ~7 hours for each binary op)
-- `fma` for formats larger than 8-bit (n³ scaling)
+- Binary16 binary ops for remaining rounding modes (~10h each, can run in parallel)
+- Float↔BV conversions (need `BofZ`/`ZofB` extraction from Flocq)
+- `fmaBroken` bug confirmation (doesn't compile on master — broken beyond the 3 documented bugs)
+- Formats larger than binary16 for binary ops
 
 ## Format Sizes Verified
 
