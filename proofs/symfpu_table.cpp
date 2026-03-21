@@ -137,6 +137,32 @@ int main(int argc, char **argv) {
         }
       }
     }
+  } else if (strcmp(op, "f2f_widen") == 0) {
+    // Convert to wider format (ew+1, sw*2) and back — tests convertFloatToFloat roundtrip
+    rm r = rm_of_int(rmi);
+    fpt wide(ew + 1, (mw + 1) * 2);
+    for (int a = 0; a < N; a++) {
+      uf ua = up(a);
+      uf widened = symfpu::convertFloatToFloat<traits>(fmt, wide, r, ua);
+      uf narrowed = symfpu::convertFloatToFloat<traits>(wide, fmt, r, widened);
+      out16(pk(narrowed));
+    }
+  } else if (strcmp(op, "ubv2f") == 0) {
+    // Convert unsigned BV to float and back
+    rm r = rm_of_int(rmi);
+    for (int a = 0; a < N; a++) {
+      ubv input(pw, a);
+      uf converted = symfpu::convertUBVToFloat<traits>(fmt, r, input);
+      out16(pk(converted));
+    }
+  } else if (strcmp(op, "f2ubv") == 0) {
+    // Convert float to unsigned BV
+    rm r = rm_of_int(rmi);
+    for (int a = 0; a < N; a++) {
+      uf ua = up(a);
+      ubv result = symfpu::convertFloatToUBV<traits>(fmt, r, ua, pw, ubv(pw, 0));
+      out16((uint16_t)result.contents());
+    }
   } else {
     fprintf(stderr, "Unknown op: %s\n", op);
     return 1;

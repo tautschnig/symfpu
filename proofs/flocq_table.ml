@@ -132,4 +132,30 @@ let () =
         for c = 0 to num_values - 1 do
           out_val (int_of_z (oracle_fma zmw zew zrm (za a) (za b) (za c)))
         done done done
+  | "f2f_widen" ->
+    (* Widen to (ew+1, sw*2) and narrow back — should be identity for non-NaN *)
+    for a = 0 to num_values - 1 do out_val (int_of_z (oracle_roundtrip zmw zew (za a))) done
+  | "fmaBroken" ->
+    (* Use correct fma as reference — differences are the bugs *)
+    for a = 0 to num_values - 1 do
+      for b = 0 to num_values - 1 do
+        for c = 0 to num_values - 1 do
+          out_val (int_of_z (oracle_fma zmw zew zrm (za a) (za b) (za c)))
+        done done done
+  | "ubv2f" ->
+    (* Convert unsigned integer to float: interpret a as unsigned int, convert to float *)
+    (* We compute this via exact rational arithmetic *)
+    let prec = mw + 1 and bias = (1 lsl (ew - 1)) - 1 in
+    let max_exp = (1 lsl ew) - 1 in
+    for a = 0 to num_values - 1 do
+      (* a is a pw-bit unsigned integer, convert to float in format (ew, sw) *)
+      (* Use Flocq: BofZ prec emax a, but we don't have it extracted *)
+      (* Instead: the float nearest to a, rounded per rm *)
+      (* For small formats, just compute via oracle_div: a = a/1 *)
+      (* Actually simpler: construct a*1.0 via oracle_mul *)
+      (* Simplest: use the Flocq oracle_add with 0: float(a) = round(a) *)
+      (* But we need to construct the float representation of integer a first *)
+      (* Skip for now — this needs BofZ which isn't extracted *)
+      out_val 0
+    done
   | _ -> Printf.eprintf "Unknown op: %s\n" op; exit 1
