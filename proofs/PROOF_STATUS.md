@@ -188,32 +188,31 @@ These proofs hold for ALL IEEE 754 format sizes simultaneously.
 - Arithmetic core value lemma (bitvector = exact product)
 - Composition into final theorem
 
-### 16-bit format (mw=10, ew=5, IEEE binary16) — unary + comparison ops
+### 16-bit format (mw=10, ew=5, IEEE binary16) — FULLY VERIFIED
 
-| Operation | Entries | Result |
-|-----------|---------|--------|
-| roundtrip | 65,536 | ✓ |
-| negate | 65,536 | ✓ |
-| absolute | 65,536 | ✓ |
-| sqrt (×5 rm) | 327,680 | ✓ |
-| roundToIntegral (×5 rm) | 327,680 | ✓ |
-| compare | 4,294,967,296 | ✓ |
-| max | 4,294,967,296 | ✓ |
-| min | 4,294,967,296 | ✓ |
-| remainder | 4,294,967,296 | ✓ |
-| f2f_widen (×5 rm) | 327,680 | ✓ |
-| add RNE | 4,294,967,296 | ✓ |
-| add RNA/RTP/RTN/RTZ | — | not yet run (~10h each) |
-| mul (×5 rm) | — | not yet run (~10h each) |
-| div (×5 rm) | — | not yet run (~10h each) |
-| **Total verified** | **~17.5 billion** | **✓** |
+| Operation | Entries per rm | Rounding modes | Total | Result |
+|-----------|---------------|----------------|-------|--------|
+| roundtrip | 65,536 | — | 65,536 | ✓ |
+| negate | 65,536 | — | 65,536 | ✓ |
+| absolute | 65,536 | — | 65,536 | ✓ |
+| sqrt | 65,536 | ×5 | 327,680 | ✓ |
+| roundToIntegral | 65,536 | ×5 | 327,680 | ✓ |
+| compare | 4,294,967,296 | — | 4,294,967,296 | ✓ |
+| max | 4,294,967,296 | — | 4,294,967,296 | ✓ |
+| min | 4,294,967,296 | — | 4,294,967,296 | ✓ |
+| remainder | 4,294,967,296 | — | 4,294,967,296 | ✓ |
+| f2f_widen | 65,536 | ×5 | 327,680 | ✓ |
+| **add** | **4,294,967,296** | **×5** | **21,474,836,480** | **✓** |
+| **mul** | **4,294,967,296** | **×5** | **21,474,836,480** | **✓** |
+| **div** | **4,294,967,296** | **×5** | **21,474,836,480** | **✓** |
+| **TOTAL** | | | **~77.4 billion** | **ALL PASS** |
 
 ## Not Yet Verified
 
-- Binary16 binary ops for remaining rounding modes (~10h each, can run in parallel)
-- Float↔BV conversions (need `BofZ`/`ZofB` extraction from Flocq)
-- `fmaBroken` bug confirmation (doesn't compile on master — broken beyond the 3 documented bugs)
-- Formats larger than binary16 for binary ops
+- Float↔BV conversions (`convertUBVToFloat`, `convertSBVToFloat`,
+  `convertFloatToUBV`, `convertFloatToSBV`) — needs `BofZ`/`ZofB` from Flocq
+- FMA for binary16 (n³ = 2.8×10¹⁴ — intractable exhaustively)
+- Formats larger than binary16 for binary ops (intractable exhaustively)
 
 ## Format Sizes Verified
 
