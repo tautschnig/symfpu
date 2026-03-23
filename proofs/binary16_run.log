@@ -1,0 +1,19 @@
+Running 14 binary16 binary op verifications, 4 parallel
+Each: 65536×65536 = 4,294,967,296 entries (~8.6GB)
+
+  ✓ add rm=2: PASS (4,294,967,296 entries, 6.7h)
+  ✓ add rm=3: PASS (4,294,967,296 entries, 6.7h)
+  ✓ add rm=4: PASS (4,294,967,296 entries, 6.7h)
+  ✓ add rm=1: PASS (4,294,967,296 entries, 6.7h)
+  ✓ mul rm=0: PASS (4,294,967,296 entries, 5.8h)
+  ✓ mul rm=2: PASS (4,294,967,296 entries, 5.8h)
+  ✓ mul rm=3: PASS (4,294,967,296 entries, 5.8h)
+  ✓ mul rm=1: PASS (4,294,967,296 entries, 5.9h)
+  ✓ div rm=0: PASS (4,294,967,296 entries, 5.4h)
+  ✓ div rm=1: PASS (4,294,967,296 entries, 5.4h)
+  ✓ div rm=2: PASS (4,294,967,296 entries, 5.5h)
+  ✓ mul rm=4: PASS (4,294,967,296 entries, 6.0h)
+  ✓ div rm=3: PASS (4,294,967,296 entries, 5.5h)
+  ✓ div rm=4: PASS (4,294,967,296 entries, 5.5h)
+
+PASS: 14  FAIL: 0
