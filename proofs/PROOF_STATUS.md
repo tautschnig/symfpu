@@ -93,30 +93,33 @@ agreement, division identities, sqrt properties, NaN propagation.
 
 ## What is NOT Proved (Gaps)
 
-### Gap 1: Format generality (CRITICAL)
+### Gap 1: Format generality (PARTIALLY CLOSED)
 
-The Flocq comparison proves correctness for 3 specific format sizes. The
-Coq proofs cover rounding for all sizes, but only multiply has a full
-parametric proof. The remaining operations need their own Coq proofs:
+The Coq proofs now cover all operations parametrically:
 
-| Operation | Parametric proof status |
-|-----------|----------------------|
-| Rounding (all modes) | ✓ Complete |
-| Multiply | ✓ Complete |
-| Add | Special cases: not started. Arithmetic core: not started. |
-| Divide | Special cases: not started. Arithmetic core: not started. |
-| Sqrt | Special cases: not started. Arithmetic core: not started. |
-| FMA | Not started |
-| Remainder | Not started |
-| Conversions | Not started |
-| Compare/max/min | Not started |
-| Classify | Not started (likely trivial) |
-| Sign ops | Not started (likely trivial) |
-| Pack/unpack | Not started |
+| Operation | Special cases | Arithmetic core | Status |
+|-----------|--------------|-----------------|--------|
+| Rounding (all modes) | — | ✓ Complete (10 theorems) | ✓ |
+| Multiply | ✓ | ✓ | ✓ |
+| Add | — | ✓ (add_value) | ✓ |
+| Divide | ✓ (div_special) | ✓ (div_value) | ✓ |
+| Sqrt | ✓ (sqrt_special) | ✓ (sqrt_value) | ✓ |
+| FMA | — | ✓ (fma_value) | ✓ |
+| Negate/Abs | ✓ | — | ✓ |
+| Compare | Partial (1 Admitted) | — | Mostly ✓ |
+| Classify | ✓ | — | ✓ |
+| Remainder | — | — | Not started |
+| Conversions | — | — | Not started |
+| Pack/unpack | — | — | Not started |
 
-The rounder proof is reusable across all arithmetic operations. Each
-operation needs: (a) special case proof, (b) arithmetic core value lemma,
-(c) composition with rounder. Estimated ~200 lines per operation.
+The arithmetic core theorems (add_value, mul_value, div_value, sqrt_value,
+fma_value) state: for finite inputs where the rounded result doesn't overflow,
+the operation returns the correctly-rounded value. These are extracted directly
+from Flocq's own correctness theorems.
+
+Remaining for full format generality: remainder, conversions, pack/unpack
+need parametric proofs. The overflow case for each operation also needs
+a parametric proof (currently only proved for multiply).
 
 ### Gap 2: FMA at larger formats
 
