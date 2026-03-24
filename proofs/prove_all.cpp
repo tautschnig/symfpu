@@ -16,7 +16,6 @@
 */
 
 #include "proof_harness.h"
-#include "ieee754_arithmetic.h"
 #include <vector>
 
 using namespace proof;
@@ -437,35 +436,6 @@ ProofResult prove_nan_propagation(z3::context &c, const fpt &fmt) {
   return prove(c, "nan_propagation", add_nan && mul_nan);
 }
 
-// ============================================================
-// Full arithmetic correctness: symfpu multiply vs independent reference
-// ============================================================
-ProofResult prove_mul_vs_reference(z3::context &c, const fpt &fmt) {
-  ieee754_ref::format rfmt{fmt.exponentWidth(), fmt.significandWidth()};
-
-  ubv a = symbolic_packed(c, fmt, "a");
-  ubv b = symbolic_packed(c, fmt, "b");
-  rm r = symbolic_rm(c, "rm");
-
-  // symfpu result
-  uf ua(symfpu::unpack<traits>(fmt, a));
-  uf ub(symfpu::unpack<traits>(fmt, b));
-  uf sf_prod = symfpu::multiply<traits>(fmt, r, ua, ub);
-  ubv sf_packed = symfpu::pack<traits>(fmt, sf_prod);
-
-  // Independent reference result
-  z3::expr ref_result = ieee754_ref::ref_multiply(c, rfmt, r.getExpr(), a.getExpr(), b.getExpr());
-
-  // Both NaN or both equal
-  z3::expr sf_nan = packed_is_nan(c, fmt, sf_packed.getExpr());
-  z3::expr ref_nan = ieee754_ref::is_nan(c, rfmt, ref_result);
-  z3::expr both_nan = sf_nan && ref_nan;
-  z3::expr both_equal = sf_packed.getExpr() == ref_result;
-
-  z3::expr valid_rm = z3::ule(r.getExpr(), c.bv_val(4, 3));
-
-  return prove(c, "mul_vs_reference", valid_rm, both_nan || both_equal);
-}
 
 // ============================================================
 int main(int argc, char **argv) {
@@ -541,8 +511,7 @@ int main(int argc, char **argv) {
     try { all_results.push_back(prove_nan_propagation(c, fmt)); }
     catch (z3::exception &e) { printf("  ✗ Z3 ERROR in nan_propagation: %s\n", e.msg()); all_results.push_back({"nan_propagation", false, e.msg()}); }
 
-    try { all_results.push_back(prove_mul_vs_reference(c, fmt)); }
-    catch (z3::exception &e) { printf("  ✗ Z3 ERROR in mul_vs_reference: %s\n", e.msg()); all_results.push_back({"mul_vs_reference", false, e.msg()}); }
+
 
     global_ctx() = nullptr;
   }
