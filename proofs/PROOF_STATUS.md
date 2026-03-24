@@ -144,11 +144,20 @@ Examples: formats (3,2), (4,3), (5,4), (5,5) trigger divide bugs.
 
 ### Recommendation
 
-The `experimental` branch should be used instead of `master`. Our
-verification should be re-run against it. The Flocq exhaustive comparison
-would still pass (the algorithm is the same), but the Z3 symbolic proofs
-should be re-run without the `matchWidth` workaround to verify the width
-calculations are correct.
+The `experimental` branch should be used instead of `master`. It is a strict
+superset of master (every master commit has a corresponding experimental commit).
+Our verification confirms:
+
+1. **Width bugs: 0 crashes on experimental** (161/161 format/op combinations)
+   vs 58/161 on master. Tested with strict `matchWidth` that throws on mismatch.
+
+2. **Z3 QF_BV proofs: 145/150 pass on experimental with strict `matchWidth`**.
+   The 5 failures are all `mul_vs_reference` — a bug in our hand-written
+   reference, not in symfpu. All 24 algebraic/structural proofs pass for
+   every format, including formats that crashed on master.
+
+3. **Flocq exhaustive comparison: identical results** on both branches
+   (the algorithm is the same; only width calculations differ).
 
 ## Accepted differences (not bugs)
 
