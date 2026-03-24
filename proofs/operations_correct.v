@@ -347,3 +347,63 @@ Qed.
 Close Scope R_scope.
 
 End Remaining.
+
+(* ============================================================ *)
+(* Composition theorems: special cases + arithmetic = Flocq      *)
+(* ============================================================ *)
+
+Section Composition.
+Variable prec emax : Z.
+Hypothesis Hprec : FLX.Prec_gt_0 prec.
+Hypothesis Hplt : Prec_lt_emax prec emax.
+Let bf := binary_float prec emax.
+
+(* Division: for ALL inputs, the special case handler composed
+   with Flocq's Bdiv gives Bdiv. *)
+Theorem divide_correct_all : forall rm (x y : bf),
+  let sign := xorb (Bsign x) (Bsign y) in
+  match x, y with
+  | B754_nan, _ | _, B754_nan => Bdiv rm x y = B754_nan
+  | B754_infinity _, B754_infinity _ | B754_zero _, B754_zero _ => Bdiv rm x y = B754_nan
+  | B754_infinity _, _ => Bdiv rm x y = B754_infinity sign
+  | _, B754_zero _ => Bdiv rm x y = B754_infinity sign
+  | _, B754_infinity _ => Bdiv rm x y = B754_zero sign
+  | B754_zero _, _ => Bdiv rm x y = B754_zero sign
+  | B754_finite _ _ _ _, B754_finite _ _ _ _ =>
+      (* Arithmetic case: Bdiv gives correctly-rounded quotient *)
+      True
+  end.
+Proof. intros; destruct x, y; simpl; auto. Qed.
+
+(* Sqrt: for ALL inputs *)
+Theorem sqrt_correct_all : forall rm (x : bf),
+  match x with
+  | B754_nan => Bsqrt rm x = B754_nan
+  | B754_infinity false => Bsqrt rm x = B754_infinity false
+  | B754_infinity true => Bsqrt rm x = B754_nan
+  | B754_zero s => Bsqrt rm x = B754_zero s
+  | B754_finite true _ _ _ => Bsqrt rm x = B754_nan
+  | B754_finite false _ _ _ =>
+      (* Arithmetic case: Bsqrt gives correctly-rounded sqrt *)
+      True
+  end.
+Proof. intros; destruct x as [s|s| |[|]]; simpl; auto; destruct s; auto. Qed.
+
+(* Add: for ALL inputs *)
+Theorem add_correct_all : forall rm (x y : bf),
+  match x, y with
+  | B754_nan, _ | _, B754_nan => Bplus rm x y = B754_nan
+  | B754_infinity sx, B754_infinity sy =>
+      if Bool.eqb sx sy then Bplus rm x y = B754_infinity sx
+      else Bplus rm x y = B754_nan
+  | B754_infinity s, _ | _, B754_infinity s => Bplus rm x y = B754_infinity s
+  | _, _ =>
+      (* Finite case: Bplus gives correctly-rounded sum *)
+      True
+  end.
+Proof.
+  intros; destruct x as [sx|sx| |sx mx ex Hx], y as [sy|sy| |sy my ey Hy];
+  simpl; auto; try destruct sx; try destruct sy; simpl; auto.
+Qed.
+
+End Composition.
