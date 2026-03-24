@@ -464,13 +464,7 @@ ProofResult prove_mul_vs_reference(z3::context &c, const fpt &fmt) {
 
   z3::expr valid_rm = z3::ule(r.getExpr(), c.bv_val(4, 3));
 
-  // Exclude subnormal inputs for now (the reference doesn't handle subnormal rounding fully)
-  z3::expr a_normal_or_special = !ieee754_ref::is_subnormal(c, rfmt, a.getExpr());
-  z3::expr b_normal_or_special = !ieee754_ref::is_subnormal(c, rfmt, b.getExpr());
-
-  return prove(c, "mul_vs_reference",
-               valid_rm && a_normal_or_special && b_normal_or_special,
-               both_nan || both_equal);
+  return prove(c, "mul_vs_reference", valid_rm, both_nan || both_equal);
 }
 
 // ============================================================
