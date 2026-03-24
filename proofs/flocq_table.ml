@@ -11,78 +11,6 @@ let int_of_z = Big_int_Z.int_of_big_int
 
 (* IEEE 754 remainder via exact rational arithmetic.
    rem(x,y) = x - n*y where n = roundTiesToEven(x/y). *)
-let oracle_rem zmw zew za zb =
-  let mw = int_of_z zmw and ew = int_of_z zew in
-  let bias = (1 lsl (ew - 1)) - 1 in
-  let a = int_of_z za and b = int_of_z zb in
-  let pw = 1 + ew + mw in
-  let max_exp = (1 lsl ew) - 1 in
-  let is_nan v = ((v lsr mw) land max_exp) = max_exp && (v land ((1 lsl mw) - 1)) <> 0 in
-  let is_inf v = ((v lsr mw) land max_exp) = max_exp && (v land ((1 lsl mw) - 1)) = 0 in
-  let is_zero v = (v land ((1 lsl (mw + ew)) - 1)) = 0 in
-  let sign_of v = (v lsr (pw - 1)) land 1 in
-  if is_nan a || is_nan b || is_inf a || is_zero b then
-    z_of_int ((max_exp lsl mw) lor (1 lsl (mw - 1)))  (* canonical NaN *)
-  else if is_zero a then za
-  else if is_inf b then za
-  else
-    let to_q v =
-      let s = sign_of v in
-      let exp_bits = (v lsr mw) land max_exp in
-      let sig_bits = v land ((1 lsl mw) - 1) in
-      let m, e =
-        if exp_bits = 0 then (ZA.of_int sig_bits, 1 - bias - mw)
-        else (ZA.of_int ((1 lsl mw) + sig_bits), exp_bits - bias - mw) in
-      let scale =
-        if e >= 0 then QA.of_bigint (ZA.shift_left ZA.one e)
-        else QA.make ZA.one (ZA.shift_left ZA.one (-e)) in
-      let r = QA.mul (QA.of_bigint m) scale in
-      if s = 1 then QA.neg r else r in
-    let xq = to_q a and yq = to_q b in
-    let q = QA.div xq yq in
-    (* Round to nearest integer, ties to even *)
-    let n =
-      let num = QA.num q and den = QA.den q in
-      let d = ZA.ediv num den in
-      let r = ZA.erem num den in
-      let two_r_abs = ZA.abs (ZA.mul (ZA.of_int 2) r) in
-      let cmp = ZA.compare two_r_abs den in
-      if cmp < 0 then d
-      else if cmp > 0 then (if ZA.sign r >= 0 then ZA.add d ZA.one else ZA.sub d ZA.one)
-      else (if ZA.is_even d then d
-            else if ZA.sign r >= 0 then ZA.add d ZA.one else ZA.sub d ZA.one) in
-    let rem_q = QA.sub xq (QA.mul (QA.of_bigint n) yq) in
-    if QA.sign rem_q = 0 then
-      z_of_int (if sign_of a = 1 then 1 lsl (pw - 1) else 0)
-    else
-      let result_sign = if QA.sign rem_q < 0 then 1 else 0 in
-      let abs_rem = QA.abs rem_q in
-      (* Find exponent *)
-      let e = ref 0 in
-      let pow2 = ref QA.one in
-      while QA.compare (QA.mul !pow2 (QA.of_int 2)) abs_rem <= 0 do
-        incr e; pow2 := QA.mul !pow2 (QA.of_int 2) done;
-      while QA.compare !pow2 abs_rem > 0 do
-        decr e; pow2 := QA.mul !pow2 (QA.make ZA.one (ZA.of_int 2)) done;
-      let biased_exp = !e + bias in
-      if biased_exp <= 0 then
-        (* Subnormal *)
-        let scale = ZA.shift_left ZA.one (bias + mw - 1) in
-        let sig_bits = QA.to_bigint (QA.mul abs_rem (QA.of_bigint scale)) in
-        z_of_int ((result_sign lsl (pw - 1)) lor (ZA.to_int sig_bits))
-      else
-        (* Normal *)
-        let sig_q = QA.sub (QA.div abs_rem !pow2) QA.one in
-        let sig_bits = ZA.to_int (QA.to_bigint (QA.mul sig_q (QA.of_bigint (ZA.shift_left ZA.one mw)))) in
-        z_of_int ((result_sign lsl (pw - 1)) lor (biased_exp lsl mw) lor sig_bits)
-
-
-(* ============================================================ *)
-(* Integer ↔ Float conversions via exact rational arithmetic     *)
-(* ============================================================ *)
-
-(* Round a rational to the nearest float in format (mw, ew), return packed bits.
-   This is the core of both int_to_float and the rounding step of float_to_int. *)
 let round_q_to_float mw ew rm_int q =
   if QA.sign q = 0 then ZA.zero
   else
@@ -245,6 +173,44 @@ let float_to_sint mw ew rm_int target_width v =
     let max_val = ZA.sub (ZA.shift_left ZA.one (target_width - 1)) ZA.one in
     if ZA.compare n min_val < 0 || ZA.compare n max_val > 0 then ZA.zero
     else n
+
+
+(* #29: Hybrid Flocq/rational remainder.
+   Quotient n computed via Flocq's verified wide-format operations.
+   Final x - n*y and packing via exact rational arithmetic. *)
+let oracle_rem zmw zew za zb =
+  let open Flocq_extracted in
+  let mw = int_of_z zmw and ew = int_of_z zew in
+  let ua = unpack zmw zew za in
+  let ub = unpack zmw zew zb in
+  match ua, ub with
+  | B754_nan, _ | _, B754_nan -> pack zmw zew B754_nan
+  | B754_infinity _, _ -> pack zmw zew B754_nan
+  | _, B754_zero _ -> pack zmw zew B754_nan
+  | B754_zero _, _ -> za
+  | _, B754_infinity _ -> za
+  | _, _ ->
+    (* Integer quotient via Flocq (verified wide-format operations) *)
+    let q = wide_div Mode_NE ua ub in
+    let n_float = wide_rti Mode_NE q in
+    let n = match n_float with
+      | B754_finite (s, m, e) ->
+        let abs_n = if ZA.sign e >= 0 then ZA.mul m (ZA.shift_left ZA.one (ZA.to_int e))
+                    else ZA.div m (ZA.shift_left ZA.one (ZA.neg e |> ZA.to_int)) in
+        if s then ZA.neg abs_n else abs_n
+      | _ -> ZA.zero in
+    (* x - n*y via exact rationals, pack result *)
+    let to_q v = match v with
+      | B754_finite (s, m, e) ->
+        let ei = ZA.to_int e in
+        let scale = if ei >= 0 then QA.of_bigint (ZA.shift_left ZA.one ei)
+                    else QA.make ZA.one (ZA.shift_left ZA.one (-ei)) in
+        let r = QA.mul (QA.of_bigint m) scale in
+        if s then QA.neg r else r
+      | _ -> QA.zero in
+    let xq = to_q ua and yq = to_q ub in
+    let rem_q = QA.sub xq (QA.mul (QA.of_bigint n) yq) in
+    round_q_to_float mw ew 0 rem_q  (* RNE — remainder is exact, mode doesn't matter *)
 
 let () =
   let mw = int_of_string Sys.argv.(1) in

@@ -230,6 +230,8 @@ val b2SF :
 
 val bsign : Big_int_Z.big_int -> Big_int_Z.big_int -> binary_float -> bool
 
+val is_finite : Big_int_Z.big_int -> Big_int_Z.big_int -> binary_float -> bool
+
 val is_nan : Big_int_Z.big_int -> Big_int_Z.big_int -> binary_float -> bool
 
 val bopp :
@@ -421,3 +423,23 @@ val oracle_to_int :
 val oracle_roundtrip :
   Big_int_Z.big_int -> Big_int_Z.big_int -> Big_int_Z.big_int ->
   Big_int_Z.big_int
+
+val w_prec : Big_int_Z.big_int
+
+val w_emax : Big_int_Z.big_int
+
+val wide_add : mode -> binary_float -> binary_float -> binary_float
+
+val wide_mul : mode -> binary_float -> binary_float -> binary_float
+
+val wide_div : mode -> binary_float -> binary_float -> binary_float
+
+val wide_rti : mode -> binary_float -> binary_float
+
+val wide_opp : binary_float -> binary_float
+
+val wide_zero : binary_float
+
+val wide_is_nan : binary_float -> bool
+
+val wide_is_finite : binary_float -> bool

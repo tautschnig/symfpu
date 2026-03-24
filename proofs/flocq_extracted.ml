@@ -1014,6 +1014,14 @@ let bsign _ _ = function
 | B754_nan -> false
 | B754_finite (s, _, _) -> s
 
+(** val is_finite :
+    Big_int_Z.big_int -> Big_int_Z.big_int -> binary_float -> bool **)
+
+let is_finite _ _ = function
+| B754_zero _ -> true
+| B754_finite (_, _, _) -> true
+| _ -> false
+
 (** val is_nan :
     Big_int_Z.big_int -> Big_int_Z.big_int -> binary_float -> bool **)
 
@@ -1802,3 +1810,63 @@ let oracle_to_int mw ew a =
 let oracle_roundtrip mw ew a =
   let unpack_bin = binary_float_of_bits mw ew in
   bits_of_binary_float mw ew (unpack_bin a)
+
+(** val w_prec : Big_int_Z.big_int **)
+
+let w_prec =
+  (Big_int_Z.mult_int_big_int 2 (Big_int_Z.mult_int_big_int 2
+    (Big_int_Z.mult_int_big_int 2 (Big_int_Z.mult_int_big_int 2
+    (Big_int_Z.mult_int_big_int 2 (Big_int_Z.mult_int_big_int 2
+    (Big_int_Z.mult_int_big_int 2 Big_int_Z.unit_big_int)))))))
+
+(** val w_emax : Big_int_Z.big_int **)
+
+let w_emax =
+  Z.pow (Big_int_Z.mult_int_big_int 2 Big_int_Z.unit_big_int)
+    ((fun x -> Big_int_Z.succ_big_int (Big_int_Z.mult_int_big_int 2 x))
+    ((fun x -> Big_int_Z.succ_big_int (Big_int_Z.mult_int_big_int 2 x))
+    ((fun x -> Big_int_Z.succ_big_int (Big_int_Z.mult_int_big_int 2 x))
+    ((fun x -> Big_int_Z.succ_big_int (Big_int_Z.mult_int_big_int 2 x))
+    ((fun x -> Big_int_Z.succ_big_int (Big_int_Z.mult_int_big_int 2 x))
+    ((fun x -> Big_int_Z.succ_big_int (Big_int_Z.mult_int_big_int 2 x))
+    Big_int_Z.unit_big_int))))))
+
+(** val wide_add : mode -> binary_float -> binary_float -> binary_float **)
+
+let wide_add =
+  bplus w_prec w_emax
+
+(** val wide_mul : mode -> binary_float -> binary_float -> binary_float **)
+
+let wide_mul =
+  bmult w_prec w_emax
+
+(** val wide_div : mode -> binary_float -> binary_float -> binary_float **)
+
+let wide_div =
+  bdiv w_prec w_emax
+
+(** val wide_rti : mode -> binary_float -> binary_float **)
+
+let wide_rti =
+  bnearbyint w_prec w_emax
+
+(** val wide_opp : binary_float -> binary_float **)
+
+let wide_opp =
+  bopp w_prec w_emax
+
+(** val wide_zero : binary_float **)
+
+let wide_zero =
+  B754_zero false
+
+(** val wide_is_nan : binary_float -> bool **)
+
+let wide_is_nan =
+  is_nan w_prec w_emax
+
+(** val wide_is_finite : binary_float -> bool **)
+
+let wide_is_finite =
+  is_finite w_prec w_emax

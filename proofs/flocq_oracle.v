@@ -133,7 +133,61 @@ End Oracle.
 Require Import ExtrOcamlBasic.
 Require Import ExtrOcamlZBigInt.
 Extraction Language OCaml.
-Extraction "flocq_extracted"
+(* Wide-format operations for remainder — defined at top level *)
+Definition w_prec := 128.
+Definition w_emax := 2^127.
+Lemma w_pgt : FLX.Prec_gt_0 w_prec. unfold FLX.Prec_gt_0, w_prec; lia. Qed.
+Lemma w_plt : Prec_lt_emax w_prec w_emax. unfold Prec_lt_emax, w_prec, w_emax; lia. Qed.
+#[local] Existing Instance w_pgt.
+#[local] Existing Instance w_plt.
+Definition wide_add := BinarySingleNaN.Bplus (prec:=w_prec) (emax:=w_emax).
+Definition wide_mul := BinarySingleNaN.Bmult (prec:=w_prec) (emax:=w_emax).
+Definition wide_div := BinarySingleNaN.Bdiv (prec:=w_prec) (emax:=w_emax).
+Definition wide_rti := BinarySingleNaN.Bnearbyint (prec:=w_prec) (emax:=w_emax).
+Definition wide_opp := BinarySingleNaN.Bopp (prec:=w_prec) (emax:=w_emax).
+Definition wide_zero := BinarySingleNaN.B754_zero (prec:=w_prec) (emax:=w_emax) false.
+Definition wide_is_nan := BinarySingleNaN.is_nan (prec:=w_prec) (emax:=w_emax).
+Definition wide_is_finite := BinarySingleNaN.is_finite (prec:=w_prec) (emax:=w_emax).
+
+Extraction "flocq_extracted" 
   oracle_add oracle_mul oracle_div oracle_sqrt oracle_fma
   oracle_neg oracle_abs oracle_rti oracle_compare
-  oracle_max oracle_min oracle_roundtrip oracle_to_int.
+  oracle_max oracle_min oracle_roundtrip oracle_to_int
+  wide_add wide_mul wide_div wide_rti wide_opp wide_zero wide_is_nan wide_is_finite.
+
+(* ============================================================ *)
+(* #29: Flocq-based remainder oracle (replaces hand-written OCaml) *)
+(* ============================================================ *)
+
+(* Wide format for exact intermediate computation *)
+Definition wide_prec := 128.
+Definition wide_emax := 2^127.
+
+Lemma wide_pgt : FLX.Prec_gt_0 wide_prec. unfold FLX.Prec_gt_0, wide_prec; lia. Qed.
+Lemma wide_plt : Prec_lt_emax wide_prec wide_emax. unfold Prec_lt_emax, wide_prec, wide_emax; lia. Qed.
+Lemma wide_p1 : 1 < wide_prec. unfold wide_prec; lia. Qed.
+
+Section RemOracle.
+Variable mw ew : Z.
+Hypothesis mw_pos : 0 < mw.
+Hypothesis ew_pos : 0 < ew.
+Hypothesis Hp1 : 1 < mw + 1.
+Hypothesis Hpgt : FLX.Prec_gt_0 (mw + 1).
+Hypothesis Hplt : Prec_lt_emax (mw + 1) (2 ^ (ew - 1)).
+
+Let prec := mw + 1.
+Let emax := 2 ^ (ew - 1).
+Let narrow := BinarySingleNaN.binary_float prec emax.
+Let wide := BinarySingleNaN.binary_float wide_prec wide_emax.
+
+(* Widen: convert narrow to wide by zero-extending significand and exponent.
+   Since wide_prec > prec and wide_emax > emax, all narrow values are
+   exactly representable in the wide format. *)
+
+(* We can't directly convert between BSN types of different formats.
+   Instead, we'll extract this to OCaml and use Flocq's operations there. *)
+
+(* The oracle computes: rem(x,y) = x - nearbyint(RNE, x/y) * y
+   using wide-format Flocq operations. *)
+
+End RemOracle.
