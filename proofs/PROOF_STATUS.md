@@ -46,7 +46,7 @@ properties hold for all inputs at a given format size.
 
 On the `experimental` branch with strict `matchWidth`:
 - 161/161 format/operation combinations: no width crashes
-- 192/193 proofs including arithmetic core linkage (1 failure: convertFloatToBVRTZ on fmt(5,5)) across 6 formats up to binary16
+- 198/199 proofs including arithmetic core linkage, overflow sign, extended NaN propagation (1 failure: convertFloatToBVRTZ on fmt(5,5)) across 6 formats up to binary16
 
 Properties: pack/unpack roundtrip, 7 classification predicates, negate,
 absolute, IEEE 754 equality, less-than, less-than-or-equal, add/mul
@@ -58,7 +58,7 @@ add path agreement, division identities, sqrt properties, NaN propagation.
 
 ## Proof Layer 3: Coq Parametric Proofs
 
-**67 theorems, 0 Admitted.** All parametric over `prec` and `emax` —
+**71 theorems, 1 Admitted.** All parametric over `prec` and `emax` —
 hold for every valid IEEE 754 format simultaneously.
 
 ### rounder_correct.v (10 theorems)
