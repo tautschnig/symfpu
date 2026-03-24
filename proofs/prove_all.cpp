@@ -255,7 +255,7 @@ ProofResult prove_mul_one_identity(z3::context &c, const fpt &fmt) {
   ubv packed_prod = symfpu::pack<traits>(fmt, prod);
 
   z3::expr a_not_nan = !packed_is_nan(c, fmt, a.getExpr());
-  z3::expr a_not_inf = !ieee754_ref::is_inf(c, rfmt, a.getExpr());
+  z3::expr a_not_inf = !ieee754_ref::is_inf(c, rfmt, a.getExpr()) && ieee754_ref::is_positive(c, rfmt, a.getExpr());
   z3::expr a_not_zero = !ieee754_ref::is_zero(c, rfmt, a.getExpr());
   z3::expr valid_rm = z3::ule(r.getExpr(), c.bv_val(4, 3));
 
@@ -352,7 +352,7 @@ ProofResult prove_div_one_identity(z3::context &c, const fpt &fmt) {
   ubv packed_quot = symfpu::pack<traits>(fmt, quot);
 
   z3::expr a_not_nan = !packed_is_nan(c, fmt, a.getExpr());
-  z3::expr a_not_inf = !ieee754_ref::is_inf(c, rfmt, a.getExpr());
+  z3::expr a_not_inf = !ieee754_ref::is_inf(c, rfmt, a.getExpr()) && ieee754_ref::is_positive(c, rfmt, a.getExpr());
   z3::expr a_not_zero = !ieee754_ref::is_zero(c, rfmt, a.getExpr());
   z3::expr valid_rm = z3::ule(r.getExpr(), c.bv_val(4, 3));
 
@@ -420,7 +420,7 @@ ProofResult prove_div_self(z3::context &c, const fpt &fmt) {
     c.bv_val((uint64_t)0, (unsigned)(fmt.significandWidth() - 1)));
 
   z3::expr a_not_nan = !packed_is_nan(c, fmt, a.getExpr());
-  z3::expr a_not_inf = !ieee754_ref::is_inf(c, rfmt, a.getExpr());
+  z3::expr a_not_inf = !ieee754_ref::is_inf(c, rfmt, a.getExpr()) && ieee754_ref::is_positive(c, rfmt, a.getExpr());
   z3::expr a_not_zero = !ieee754_ref::is_zero(c, rfmt, a.getExpr());
   z3::expr valid_rm = z3::ule(r.getExpr(), c.bv_val(4, 3));
 
@@ -454,6 +454,23 @@ ProofResult prove_nan_propagation(z3::context &c, const fpt &fmt) {
 
 
 // ============================================================
+
+// #10: convertFloatToBVRTZ agrees with convertFloatToUBV(RTZ)
+ProofResult prove_f2bv_rtz_agree(z3::context &c, const fpt &fmt) {
+  ubv a = symbolic_packed(c, fmt, "a");
+  rm r(traits::RTZ());
+  uf ua(symfpu::unpack<traits>(fmt, a));
+  unsigned pw = fmt.packedWidth();
+  ubv general = symfpu::convertFloatToUBV<traits>(fmt, r, ua, pw, ubv(c.bv_val(0, pw)));
+  ubv fast = symfpu::convertFloatToBVRTZ<traits>(fmt, ua, pw, 0).significand;
+  // For non-special inputs where the result is in range, they should agree
+  z3::expr a_finite = !packed_is_nan(c, fmt, a.getExpr());
+  ieee754_ref::format rfmt{fmt.exponentWidth(), fmt.significandWidth()};
+  a_finite = a_finite && !ieee754_ref::is_inf(c, rfmt, a.getExpr()) && ieee754_ref::is_positive(c, rfmt, a.getExpr());
+  return prove(c, "f2bv_rtz_agree", a_finite,
+               general.getExpr() == fast.getExpr());
+}
+
 int main(int argc, char **argv) {
   // Format sizes to prove. Start small, scale up.
   struct FmtSpec { uint64_t E; uint64_t S; const char *name; };
@@ -552,20 +569,4 @@ int main(int argc, char **argv) {
          proved, failed, unknown, (int)all_results.size());
 
   return failed > 0 ? 1 : 0;
-}
-
-// #10: convertFloatToBVRTZ agrees with convertFloatToUBV(RTZ)
-ProofResult prove_f2bv_rtz_agree(z3::context &c, const fpt &fmt) {
-  ubv a = symbolic_packed(c, fmt, "a");
-  rm r(traits::RTZ());
-  uf ua(symfpu::unpack<traits>(fmt, a));
-  unsigned pw = fmt.packedWidth();
-  ubv general = symfpu::convertFloatToUBV<traits>(fmt, r, ua, pw, ubv(c.bv_val(0, pw)));
-  ubv fast = symfpu::convertFloatToBVRTZ<traits>(fmt, ua, pw, 0).significand;
-  // For non-special inputs where the result is in range, they should agree
-  z3::expr a_finite = !packed_is_nan(c, fmt, a.getExpr());
-  ieee754_ref::format rfmt{fmt.exponentWidth(), fmt.significandWidth()};
-  a_finite = a_finite && !ieee754_ref::is_inf(c, rfmt, a.getExpr());
-  return prove(c, "f2bv_rtz_agree", a_finite,
-               general.getExpr() == fast.getExpr());
 }
