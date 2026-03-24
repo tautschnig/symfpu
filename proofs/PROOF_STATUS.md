@@ -46,7 +46,7 @@ properties hold for all inputs at a given format size.
 
 On the `experimental` branch with strict `matchWidth`:
 - 161/161 format/operation combinations: no width crashes
-- 144/144 algebraic/structural proofs across 6 formats up to binary16
+- 155/156 algebraic/structural proofs (1 failure: convertFloatToBVRTZ on fmt(5,5)) across 6 formats up to binary16
 
 Properties: pack/unpack roundtrip, 7 classification predicates, negate,
 absolute, IEEE 754 equality, less-than, less-than-or-equal, add/mul
@@ -58,7 +58,7 @@ add path agreement, division identities, sqrt properties, NaN propagation.
 
 ## Proof Layer 3: Coq Parametric Proofs
 
-**46 theorems, 0 Admitted.** All parametric over `prec` and `emax` —
+**53 theorems, 0 Admitted.** All parametric over `prec` and `emax` —
 hold for every valid IEEE 754 format simultaneously.
 
 ### rounder_correct.v (10 theorems)
@@ -146,6 +146,22 @@ of these and is a strict superset of master. Standard IEEE formats
 The Z3 backend is a direct C++ template instantiation of symfpu. We claim
 this faithfully represents the algorithm. This is true by construction but
 not formally verified.
+
+
+## Bugs Found
+
+### Confirmed bugs in symfpu
+
+1. **`isCatastrophicCancellation` syntax error** (both branches):
+   `left.getSignificand.extract(...)` missing `()`. The function cannot
+   compile with any backend. Dead code — not used by any operation.
+
+2. **`convertFloatToBVRTZ` disagreement** (experimental branch):
+   The RTZ fast path for float-to-unsigned-BV conversion disagrees with
+   the general `convertFloatToUBV(RTZ)` path on format (5,5) for input
+   a=406. Found by Z3 proof `f2bv_rtz_agree`. Passes on 5/6 tested formats.
+
+3. **Master branch width bugs** (documented earlier): Fixed on experimental.
 
 ## Accepted Differences
 
