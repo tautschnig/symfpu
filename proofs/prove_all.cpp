@@ -493,6 +493,39 @@ ProofResult prove_rounder_paths_agree(z3::context &c, const fpt &fmt) {
                (nan1 && nan2) || (p1.getExpr() == p2.getExpr()));
 }
 
+
+// ============================================================
+// Proof-implementation linkage: verify Coq transcriptions match C++
+// ============================================================
+
+// Verify that the rounding decision transcribed in rounder_correct.v
+// matches symfpu's actual roundingDecision template instantiation.
+// This is the machine-checkable link between Coq and C++.
+ProofResult prove_rounding_decision_linkage(z3::context &c, const fpt &fmt) {
+  // Create symbolic inputs
+  z3::expr sign_e = c.bool_const("sign");
+  z3::expr even_e = c.bool_const("even");
+  z3::expr guard_e = c.bool_const("guard");
+  z3::expr sticky_e = c.bool_const("sticky");
+  rm r = symbolic_rm(c, "rm");
+
+  prop sign(sign_e), even_bit(even_e), guard(guard_e), sticky(sticky_e);
+
+  // symfpu's actual roundingDecision (from rounder.h)
+  prop symfpu_result = symfpu::roundingDecision<traits>(r, sign, even_bit, guard, sticky, prop(false));
+
+  // Coq transcription (from rounder_correct.v, round_up definition)
+  z3::expr rne = (r.getExpr() == c.bv_val(0, 3)) && guard_e && (sticky_e || !even_e);
+  z3::expr rna = (r.getExpr() == c.bv_val(1, 3)) && guard_e;
+  z3::expr rtp = (r.getExpr() == c.bv_val(2, 3)) && !sign_e && (guard_e || sticky_e);
+  z3::expr rtn = (r.getExpr() == c.bv_val(3, 3)) && sign_e && (guard_e || sticky_e);
+  z3::expr coq_result = rne || rna || rtp || rtn;
+
+  z3::expr valid_rm = z3::ule(r.getExpr(), c.bv_val(4, 3));
+  return prove(c, "rounding_decision_linkage", valid_rm,
+               symfpu_result.getExpr() == coq_result);
+}
+
 int main(int argc, char **argv) {
   // Format sizes to prove. Start small, scale up.
   struct FmtSpec { uint64_t E; uint64_t S; const char *name; };
@@ -506,6 +539,16 @@ int main(int argc, char **argv) {
   };
 
   std::vector<ProofResult> all_results;
+
+  // Proof-implementation linkage (format-independent)
+  {
+    z3::context c0;
+    symfpu::z3_backend::global_ctx() = &c0;
+    fpt fmt0(5, 11); // any format works — rounding decision is format-independent
+    try { all_results.push_back(prove_rounding_decision_linkage(c0, fmt0)); }
+    catch (z3::exception &e) { printf("  ✗ Z3 ERROR in rounding_decision_linkage: %s\n", e.msg()); all_results.push_back({"rounding_decision_linkage", false, e.msg()}); }
+    symfpu::z3_backend::global_ctx() = nullptr;
+  }
 
   for (auto &fs : formats) {
     printf("\n========================================\n");

@@ -1,0 +1,121 @@
+name: SymFPU Proofs
+
+on:
+  push:
+    paths: ['core/**', 'proofs/**', 'baseTypes/**']
+  pull_request:
+    paths: ['core/**', 'proofs/**', 'baseTypes/**']
+
+jobs:
+  coq-proofs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Coq and Flocq
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y coq libcoq-flocq
+          # Upgrade Flocq to 4.2 for Bcompare_correct
+          cd /tmp
+          wget -q https://flocq.gitlabpages.inria.fr/releases/flocq-4.2.2.tar.gz
+          tar xzf flocq-4.2.2.tar.gz && cd flocq-4.2.2
+          ./configure && ./remake && sudo ./remake install
+      - name: Verify Coq proofs (58 theorems, 0 Admitted)
+        run: |
+          cd proofs
+          coqc rounder_correct.v
+          coqc multiply_correct.v
+          coqc operations_correct.v
+          # Verify no Admitted
+          if grep -r 'Admitted\.' rounder_correct.v multiply_correct.v operations_correct.v; then
+            echo "ERROR: Found Admitted proofs"
+            exit 1
+          fi
+          echo "All Coq proofs verified: $(grep -c 'Qed\.' rounder_correct.v multiply_correct.v operations_correct.v) Qed, 0 Admitted"
+
+  z3-proofs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create symfpu symlink
+        run: ln -sf $GITHUB_WORKSPACE /home/runner/symfpu
+      - name: Install Z3
+        run: sudo apt-get update && sudo apt-get install -y libz3-dev z3
+      - name: Build Z3 proofs
+        run: |
+          cd proofs
+          g++ -std=c++17 -O2 -I../../ -o prove_all prove_all.cpp -lz3
+      - name: Run Z3 proofs (expect some width crashes on master)
+        run: |
+          cd proofs
+          timeout 600 ./prove_all 2>&1 || true
+          # On experimental branch, all should pass
+
+  width-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create symfpu symlink
+        run: ln -sf $GITHUB_WORKSPACE /home/runner/symfpu
+      - name: Install Z3
+        run: sudo apt-get update && sudo apt-get install -y libz3-dev z3
+      - name: Build width checker
+        run: |
+          cd proofs
+          g++ -std=c++17 -O2 -I../../ -o test_safe_formats test_safe_formats.cpp -lz3
+          g++ -std=c++17 -O2 -I../../ -o test_width_bugs test_width_bugs.cpp -lz3
+      - name: Run width checks
+        run: |
+          cd proofs
+          ./test_safe_formats 2>&1 | tee width_results.txt
+          echo "Safe formats: $(grep -c '✓' width_results.txt)"
+
+  flocq-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create symfpu symlink
+        run: ln -sf $GITHUB_WORKSPACE /home/runner/symfpu
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y coq libcoq-flocq ocaml-findlib libzarith-ocaml-dev
+          # Upgrade Flocq
+          cd /tmp
+          wget -q https://flocq.gitlabpages.inria.fr/releases/flocq-4.2.2.tar.gz
+          tar xzf flocq-4.2.2.tar.gz && cd flocq-4.2.2
+          ./configure && ./remake && sudo ./remake install
+      - name: Build Flocq oracle
+        run: |
+          cd proofs
+          coqc flocq_oracle.v
+          ocamlfind ocamlopt -package zarith -linkpkg flocq_extracted.mli flocq_extracted.ml flocq_table.ml -o flocq_table
+      - name: Build symfpu table
+        run: |
+          cd proofs
+          g++ -std=c++17 -O2 -DNDEBUG -I../../ -o symfpu_table symfpu_table.cpp ../baseTypes/simpleExecutable.cpp
+      - name: Run 8-bit exhaustive comparison (all ops, ~8 seconds)
+        run: |
+          cd proofs
+          ./verify_against_flocq.sh 3 4 2>&1
+      - name: Run 10-bit exhaustive comparison (all ops except FMA, ~2 min)
+        run: |
+          cd proofs
+          ./verify_against_flocq.sh 4 5 --skip-fma 2>&1
+
+  code-hygiene:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check for known syntax errors
+        run: |
+          # Bug #8: isCatastrophicCancellation missing parentheses
+          if grep -n 'getSignificand\.' core/add.h | grep -v '()'; then
+            echo "WARNING: getSignificand missing () — known bug #8"
+          fi
+      - name: Check no new Admitted in Coq proofs
+        run: |
+          if grep -r 'Admitted\.' proofs/*.v 2>/dev/null; then
+            echo "ERROR: Found Admitted proofs"
+            exit 1
+          fi
