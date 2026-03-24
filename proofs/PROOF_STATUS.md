@@ -209,9 +209,7 @@ These proofs hold for ALL IEEE 754 format sizes simultaneously.
 
 ## Not Yet Verified
 
-- Float↔BV conversions (`convertUBVToFloat`, `convertSBVToFloat`,
-  `convertFloatToUBV`, `convertFloatToSBV`) — needs `BofZ`/`ZofB` from Flocq
-- FMA for binary16 (n³ = 2.8×10¹⁴ — intractable exhaustively)
+- FMA for binary16 (n³ = 2.8×10¹⁴ — intractable exhaustively; verified at 8-bit)
 - Formats larger than binary16 for binary ops (intractable exhaustively)
 
 ## Format Sizes Verified
