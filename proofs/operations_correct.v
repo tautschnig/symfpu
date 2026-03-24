@@ -407,3 +407,57 @@ Proof.
 Qed.
 
 End Composition.
+
+(* ============================================================ *)
+(* #14: Complete finite arithmetic theorems (case split)         *)
+(* ============================================================ *)
+
+Section Complete.
+Variable prec emax : Z.
+Hypothesis Hprec : FLX.Prec_gt_0 prec.
+Hypothesis Hplt : Prec_lt_emax prec emax.
+Let bf := binary_float prec emax.
+
+Open Scope R_scope.
+
+Theorem add_finite_complete : forall rm (x y : bf),
+  is_finite x = true -> is_finite y = true ->
+  (B2R (Bplus rm x y) = round radix2 (SpecFloat.fexp prec emax) (round_mode rm) (B2R x + B2R y)
+   /\ is_finite (Bplus rm x y) = true)
+  \/ B2SF (Bplus rm x y) = binary_overflow prec emax rm (Bsign x).
+Proof.
+  intros. pose proof (Bplus_correct prec emax Hprec Hplt rm x y H H0).
+  destruct (Rlt_bool _ _); [left|right]; tauto.
+Qed.
+
+Theorem mul_finite_complete : forall rm (x y : bf),
+  (B2R (Bmult rm x y) = round radix2 (SpecFloat.fexp prec emax) (round_mode rm) (B2R x * B2R y)
+   /\ is_finite (Bmult rm x y) = (is_finite x && is_finite y)%bool)
+  \/ B2SF (Bmult rm x y) = binary_overflow prec emax rm (xorb (Bsign x) (Bsign y)).
+Proof.
+  intros. pose proof (Bmult_correct prec emax Hprec Hplt rm x y).
+  destruct (Rlt_bool _ _); [left|right]; tauto.
+Qed.
+
+Theorem div_finite_complete : forall rm (x y : bf),
+  B2R y <> 0 ->
+  (B2R (Bdiv rm x y) = round radix2 (SpecFloat.fexp prec emax) (round_mode rm) (B2R x / B2R y)
+   /\ is_finite (Bdiv rm x y) = is_finite x)
+  \/ B2SF (Bdiv rm x y) = binary_overflow prec emax rm (xorb (Bsign x) (Bsign y)).
+Proof.
+  intros. pose proof (Bdiv_correct prec emax Hprec Hplt rm x y H).
+  destruct (Rlt_bool _ _); [left|right]; tauto.
+Qed.
+
+Theorem fma_finite_complete : forall rm (x y z : bf),
+  is_finite x = true -> is_finite y = true -> is_finite z = true ->
+  (B2R (Bfma rm x y z) = round radix2 (SpecFloat.fexp prec emax) (round_mode rm) (B2R x * B2R y + B2R z)
+   /\ is_finite (Bfma rm x y z) = true)
+  \/ B2SF (Bfma rm x y z) = binary_overflow prec emax rm (Rlt_bool (B2R x * B2R y + B2R z) 0).
+Proof.
+  intros. pose proof (Bfma_correct prec emax Hprec Hplt rm x y z H H0 H1).
+  simpl in H2. destruct (Rlt_bool _ _); [left|right]; tauto.
+Qed.
+
+Close Scope R_scope.
+End Complete.

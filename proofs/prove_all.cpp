@@ -515,6 +515,9 @@ int main(int argc, char **argv) {
     try { all_results.push_back(prove_add_bypass_agree(c, fmt)); }
     catch (z3::exception &e) { printf("  ✗ Z3 ERROR in add_bypass_agree: %s\n", e.msg()); all_results.push_back({"add_bypass_agree", false, e.msg()}); }
 
+    try { all_results.push_back(prove_f2bv_rtz_agree(c, fmt)); }
+    catch (z3::exception &e) { printf("  ✗ Z3 ERROR in f2bv_rtz_agree: %s\n", e.msg()); all_results.push_back({"f2bv_rtz_agree", false, e.msg()}); }
+
     try { all_results.push_back(prove_div_one_identity(c, fmt)); }
     catch (z3::exception &e) { printf("  ✗ Z3 ERROR in div_one_identity: %s\n", e.msg()); all_results.push_back({"div_one_identity", false, e.msg()}); }
 
@@ -549,4 +552,20 @@ int main(int argc, char **argv) {
          proved, failed, unknown, (int)all_results.size());
 
   return failed > 0 ? 1 : 0;
+}
+
+// #10: convertFloatToBVRTZ agrees with convertFloatToUBV(RTZ)
+ProofResult prove_f2bv_rtz_agree(z3::context &c, const fpt &fmt) {
+  ubv a = symbolic_packed(c, fmt, "a");
+  rm r(traits::RTZ());
+  uf ua(symfpu::unpack<traits>(fmt, a));
+  unsigned pw = fmt.packedWidth();
+  ubv general = symfpu::convertFloatToUBV<traits>(fmt, r, ua, pw, ubv(c.bv_val(0, pw)));
+  ubv fast = symfpu::convertFloatToBVRTZ<traits>(fmt, ua, pw, 0).significand;
+  // For non-special inputs where the result is in range, they should agree
+  z3::expr a_finite = !packed_is_nan(c, fmt, a.getExpr());
+  ieee754_ref::format rfmt{fmt.exponentWidth(), fmt.significandWidth()};
+  a_finite = a_finite && !ieee754_ref::is_inf(c, rfmt, a.getExpr());
+  return prove(c, "f2bv_rtz_agree", a_finite,
+               general.getExpr() == fast.getExpr());
 }
