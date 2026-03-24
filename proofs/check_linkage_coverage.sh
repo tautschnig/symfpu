@@ -14,6 +14,8 @@ ALGORITHMS=(
   "mul_special"          # symfpu_mul_special in multiply_correct.v ↔ addMultiplySpecialCases
   "div_special"          # div_special in operations_correct.v ↔ addDivideSpecialCases
   "sqrt_special"         # sqrt_special in operations_correct.v ↔ addSqrtSpecialCases
+  "arith_mul"            # multiply_core in arithmetic_cores.v ↔ arithmeticMultiply+rounder
+  "arith_div"            # div_core in arithmetic_cores.v ↔ arithmeticDivide+rounder
 )
 
 PASS=0
