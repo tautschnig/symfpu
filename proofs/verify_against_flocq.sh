@@ -20,7 +20,7 @@ run_cmp() {
   "$DIR/flocq_table" $MW $EW $op "$@" > "$f" 2>/dev/null
   "$DIR/symfpu_table" $MW $EW $op "$@" > "$s" 2>/dev/null
   local result
-  result=$(python3 "$DIR/compare_tables.py" $MW $EW "$f" "$s" 2>&1)
+  result=$(python3 "$DIR/compare_tables.py" $MW $EW "$f" "$s" "$op" 2>&1)
   local bad=$(echo "$result" | tail -1 | cut -d' ' -f1)
   local total=$(echo "$result" | tail -1 | cut -d' ' -f2)
   rm -f "$f" "$s"
