@@ -316,6 +316,22 @@ ProofResult prove_add_paths_agree(z3::context &c, const fpt &fmt) {
   return prove(c, "add_paths_agree", valid_rm, both_nan || both_equal);
 }
 
+ProofResult prove_add_bypass_agree(z3::context &c, const fpt &fmt) {
+  ubv a = symbolic_packed(c, fmt, "a");
+  ubv b = symbolic_packed(c, fmt, "b");
+  rm r = symbolic_rm(c, "rm");
+  uf ua(symfpu::unpack<traits>(fmt, a));
+  uf ub(symfpu::unpack<traits>(fmt, b));
+  uf result1 = symfpu::add<traits>(fmt, r, ua, ub, prop(true));
+  uf result2 = symfpu::addWithBypass<traits>(fmt, r, ua, ub, prop(true));
+  ubv packed1 = symfpu::pack<traits>(fmt, result1);
+  ubv packed2 = symfpu::pack<traits>(fmt, result2);
+  z3::expr nan1 = packed_is_nan(c, fmt, packed1.getExpr());
+  z3::expr nan2 = packed_is_nan(c, fmt, packed2.getExpr());
+  z3::expr valid_rm = z3::ule(r.getExpr(), c.bv_val(4, 3));
+  return prove(c, "add_bypass_agree", valid_rm, (nan1 && nan2) || (packed1.getExpr() == packed2.getExpr()));
+}
+
 // ============================================================
 // Main
 
@@ -495,6 +511,9 @@ int main(int argc, char **argv) {
 
     try { all_results.push_back(prove_add_paths_agree(c, fmt)); }
     catch (z3::exception &e) { printf("  ✗ Z3 ERROR in add_paths_agree: %s\n", e.msg()); all_results.push_back({"add_paths_agree", false, e.msg()}); }
+
+    try { all_results.push_back(prove_add_bypass_agree(c, fmt)); }
+    catch (z3::exception &e) { printf("  ✗ Z3 ERROR in add_bypass_agree: %s\n", e.msg()); all_results.push_back({"add_bypass_agree", false, e.msg()}); }
 
     try { all_results.push_back(prove_div_one_identity(c, fmt)); }
     catch (z3::exception &e) { printf("  ✗ Z3 ERROR in div_one_identity: %s\n", e.msg()); all_results.push_back({"div_one_identity", false, e.msg()}); }
