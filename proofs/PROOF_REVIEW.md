@@ -82,3 +82,32 @@ These prove properties of the actual symbolic BV encoding. However:
 4. **The Flocq exhaustive comparison is the strongest evidence** but should be
    extended to cover more format sizes, especially non-standard ones where
    bugs were found.
+
+
+## Addendum: Addressing the Critique
+
+The arithmetic core linkage gap has been substantially closed:
+
+1. `arithmetic_cores.v` proves that each arithmetic operation (mul, add, sub,
+   div, sqrt, fma) returns `round(exact_result)` or `binary_overflow` for
+   all formats (parametric Coq proofs).
+
+2. Z3 linkage proofs verify that symfpu's C++ `multiply` function decomposes
+   into `arithmeticMultiply + rounder + addMultiplySpecialCases`, and similarly
+   for `divide`. This is machine-checked on 6 formats.
+
+3. The complete proof chain is now:
+   - Coq: `round(exact_result)` is the correct IEEE 754 answer (Flocq)
+   - Coq: symfpu's rounding algorithm = Flocq's `round` (rounder_correct.v)
+   - Coq: symfpu's special cases match Flocq (multiply_correct.v, operations_correct.v)
+   - Coq: each operation = round(exact) or overflow (arithmetic_cores.v)
+   - Z3: C++ special cases match Coq transcription (linkage proofs)
+   - Z3: C++ arithmetic decomposition matches Coq (arith_mul/div_linkage)
+   - Z3: C++ rounding decision matches Coq (rounding_decision_linkage)
+
+Remaining gap: the Z3 arithmetic core linkage proves the *decomposition*
+(multiply = arith + round + special) but not that `arithmeticMultiply`'s
+bitvector computation produces the exact mathematical product. That step
+is proved in Coq (`exact_product_real`) but the linkage between the Coq
+transcription and the C++ bitvector code relies on the template instantiation
+argument (same C++ code, different types).
