@@ -27,7 +27,7 @@ symfpu operation, so core correctness is unaffected.
 
 ---
 
-## Bug 2: `convertFloatToBVRTZ` disagrees with `convertFloatToUBV(RTZ)`
+## Bug 2: `convertFloatToBVRTZ` returns junk for out-of-range inputs (by design)
 
 **File**: `core/convert.h`
 **Severity**: Wrong results for specific formats
@@ -48,8 +48,11 @@ convertFloatToUBV(RTZ, a, 10) ≠ convertFloatToBVRTZ(a, 10)
 The proof passes on 5 of 6 tested formats: (2,4), (3,4), (3,5), (4,4), (5,11).
 Fails only on (5,5) where exponent width equals significand width.
 
-**Impact**: Any solver using `convertFloatToBVRTZ` as an optimization for RTZ
-mode may produce wrong results on non-standard formats.
+**Impact**: Callers must check overflow before calling `convertFloatToBVRTZ`.
+The function's documentation states: "overflow of targetWidth will give junk.
+Inf, NaN, and overflow must be handled by the caller." This is by design,
+not a bug. Our Z3 proof `f2bv_rtz_agree` now correctly constrains inputs
+to be in range.
 
 ---
 
