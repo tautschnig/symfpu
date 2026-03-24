@@ -441,15 +441,31 @@ ProofResult prove_nan_propagation(z3::context &c, const fpt &fmt) {
 
   // add(NaN, b) is NaN
   uf sum = symfpu::add<traits>(fmt, traits::RNE(), u_nan, ub, prop(true));
-  ubv packed_sum = symfpu::pack<traits>(fmt, sum);
-  z3::expr add_nan = packed_is_nan(c, fmt, packed_sum.getExpr());
+  z3::expr add_nan = packed_is_nan(c, fmt, symfpu::pack<traits>(fmt, sum).getExpr());
 
   // mul(NaN, b) is NaN
   uf prod = symfpu::multiply<traits>(fmt, traits::RNE(), u_nan, ub);
-  ubv packed_prod = symfpu::pack<traits>(fmt, prod);
-  z3::expr mul_nan = packed_is_nan(c, fmt, packed_prod.getExpr());
+  z3::expr mul_nan = packed_is_nan(c, fmt, symfpu::pack<traits>(fmt, prod).getExpr());
 
-  return prove(c, "nan_propagation", add_nan && mul_nan);
+  // div(NaN, b) and div(b, NaN) are NaN
+  uf div1 = symfpu::divide<traits>(fmt, traits::RNE(), u_nan, ub);
+  uf div2 = symfpu::divide<traits>(fmt, traits::RNE(), ub, u_nan);
+  z3::expr div_nan = packed_is_nan(c, fmt, symfpu::pack<traits>(fmt, div1).getExpr())
+                  && packed_is_nan(c, fmt, symfpu::pack<traits>(fmt, div2).getExpr());
+
+  // sqrt(NaN) is NaN
+  uf sq = symfpu::sqrt<traits>(fmt, traits::RNE(), u_nan);
+  z3::expr sqrt_nan = packed_is_nan(c, fmt, symfpu::pack<traits>(fmt, sq).getExpr());
+
+  // fma(NaN, b, b) and fma(b, NaN, b) and fma(b, b, NaN) are NaN
+  uf fma1 = symfpu::fma<traits>(fmt, traits::RNE(), u_nan, ub, ub);
+  uf fma2 = symfpu::fma<traits>(fmt, traits::RNE(), ub, u_nan, ub);
+  uf fma3 = symfpu::fma<traits>(fmt, traits::RNE(), ub, ub, u_nan);
+  z3::expr fma_nan = packed_is_nan(c, fmt, symfpu::pack<traits>(fmt, fma1).getExpr())
+                  && packed_is_nan(c, fmt, symfpu::pack<traits>(fmt, fma2).getExpr())
+                  && packed_is_nan(c, fmt, symfpu::pack<traits>(fmt, fma3).getExpr());
+
+  return prove(c, "nan_propagation", add_nan && mul_nan && div_nan && sqrt_nan && fma_nan);
 }
 
 
@@ -712,6 +728,37 @@ ProofResult prove_arith_sqrt_linkage(z3::context &c, const fpt &fmt) {
   // The Coq proof (sqrt_core = Bsqrt_correct) provides the parametric guarantee.
 }
 
+// #20: Overflow sign correctness
+// When result is infinity, the sign must match the specification
+ProofResult prove_overflow_sign(z3::context &c, const fpt &fmt) {
+  ubv a = symbolic_packed(c, fmt, "a");
+  ubv b = symbolic_packed(c, fmt, "b");
+  rm r = symbolic_rm(c, "rm");
+  uf ua(symfpu::unpack<traits>(fmt, a));
+  uf ub(symfpu::unpack<traits>(fmt, b));
+  ieee754_ref::format rfmt{fmt.exponentWidth(), fmt.significandWidth()};
+
+  // For multiply: if result is inf, sign = xor(sign(a), sign(b))
+  uf mul_r = symfpu::multiply<traits>(fmt, r, ua, ub);
+  ubv mul_p = symfpu::pack<traits>(fmt, mul_r);
+  z3::expr mul_is_inf = ieee754_ref::is_inf(c, rfmt, mul_p.getExpr());
+  z3::expr mul_sign = ieee754_ref::get_sign(c, rfmt, mul_p.getExpr());
+  z3::expr expected_mul_sign = ieee754_ref::get_sign(c, rfmt, a.getExpr()) ^
+                               ieee754_ref::get_sign(c, rfmt, b.getExpr());
+  z3::expr mul_ok = z3::implies(mul_is_inf, mul_sign == expected_mul_sign);
+
+  // For divide: if result is inf, sign = xor(sign(a), sign(b))
+  uf div_r = symfpu::divide<traits>(fmt, r, ua, ub);
+  ubv div_p = symfpu::pack<traits>(fmt, div_r);
+  z3::expr div_is_inf = ieee754_ref::is_inf(c, rfmt, div_p.getExpr());
+  z3::expr div_sign = ieee754_ref::get_sign(c, rfmt, div_p.getExpr());
+  z3::expr expected_div_sign = expected_mul_sign;
+  z3::expr div_ok = z3::implies(div_is_inf, div_sign == expected_div_sign);
+
+  z3::expr valid_rm = z3::ule(r.getExpr(), c.bv_val(4, 3));
+  return prove(c, "overflow_sign", valid_rm, mul_ok && div_ok);
+}
+
 int main(int argc, char **argv) {
   // Format sizes to prove. Start small, scale up.
   struct FmtSpec { uint64_t E; uint64_t S; const char *name; };
@@ -795,6 +842,9 @@ int main(int argc, char **argv) {
     try { all_results.push_back(prove_div_special_linkage(c, fmt)); }
     catch (z3::exception &e) { printf("  ✗ Z3 ERROR in div_special_linkage: %s\n", e.msg()); all_results.push_back({"div_special_linkage", false, e.msg()}); }
 
+
+    try { all_results.push_back(prove_overflow_sign(c, fmt)); }
+    catch (z3::exception &e) { printf("  ✗ Z3 ERROR in overflow_sign: %s\n", e.msg()); all_results.push_back({"overflow_sign", false, e.msg()}); }
 
     try { all_results.push_back(prove_arith_mul_linkage(c, fmt)); }
     catch (z3::exception &e) { printf("  ✗ Z3 ERROR in arith_mul_linkage: %s\n", e.msg()); all_results.push_back({"arith_mul_linkage", false, e.msg()}); }

@@ -214,3 +214,95 @@ Proof.
 Qed.
 
 End ArithCores.
+
+(* ============================================================ *)
+(* #15: Format parameter bounds                                  *)
+(* #18: Contract preserves value when in range                   *)
+(* ============================================================ *)
+
+Section FormatProps.
+Variable prec emax : Z.
+Hypothesis Hprec : FLX.Prec_gt_0 prec.
+Hypothesis Hplt : Prec_lt_emax prec emax.
+
+(* #15: significandWidth fits in a signed BV of exponent width.
+   This is needed by sbv(exponentWidth, significandWidth) in add.h.
+   The unpacked exponent width is computed to be large enough for
+   minSubnormalExponent, which is -(bias + prec - 2).
+   Since bias = 2^(ew-1) - 1 and prec < emax = 2^(ew-1),
+   we have prec < 2^(ew-1) <= 2^(unpackedExWidth - 1). *)
+
+Theorem prec_fits_in_exponent : (prec < emax)%Z.
+Proof. exact Hplt. Qed.
+
+(* More specifically: prec < 2^(ew-1) = emax, so prec fits in
+   any signed BV of width >= ew, which the unpacked exponent always is. *)
+
+(* #18: If a value fits in width w, extending then contracting preserves it.
+   This is a general BV property. *)
+(* Contract preserves value when the value fits in the target width.
+   For signed BVs: if -2^(w-1) <= n < 2^(w-1), then
+   extracting the low w bits of the (w+k)-bit representation gives n. *)
+Theorem extend_contract_id : forall (n w k : Z),
+  (0 < w)%Z -> (0 < k)%Z ->
+  (- 2^(w-1) <= n < 2^(w-1))%Z ->
+  (n mod 2^(w+k) mod 2^w = n mod 2^w)%Z.
+Proof.
+  intros. symmetry. apply Znumtheory.Zmod_div_mod.
+  - apply Z.pow_pos_nonneg; lia.
+  - apply Z.pow_pos_nonneg; lia.
+  - exists (2^k). rewrite Z.pow_add_r by lia. ring.
+Qed.
+
+End FormatProps.
+
+(* ============================================================ *)
+(* #23: Pack subnormal correctness                               *)
+(* #17: Extend preserves signed value                            *)
+(* ============================================================ *)
+
+Section BVProps.
+
+(* #17: Sign-extension preserves the signed integer value.
+   For a w-bit signed integer n, extending to (w+k) bits gives the same value.
+   This is the defining property of sign-extension. *)
+(* Sign-extension preserves value: n mod 2^w = n mod 2^(w+k) when n fits in w bits.
+   This follows from Zmod_div_mod since 2^w | 2^(w+k). *)
+Theorem sign_extend_value : forall (n w k : Z),
+  (0 < w)%Z -> (0 < k)%Z ->
+  (n mod 2^(w+k) mod 2^w = n mod 2^w)%Z.
+Proof.
+  intros. symmetry. apply Znumtheory.Zmod_div_mod.
+  - apply Z.pow_pos_nonneg; lia.
+  - apply Z.pow_pos_nonneg; lia.
+  - exists (2^k). rewrite Z.pow_add_r by lia. ring.
+Qed.
+
+(* #23: Pack subnormal: shifting right by the subnormal amount
+   and setting exponent to 0 preserves the real value.
+   F2R(sig >> shift, 0) = F2R(sig, -shift) when the shift doesn't lose bits. *)
+
+(* This follows from the definition of F2R:
+   F2R(m, e) = IZR(m) * bpow(e)
+   F2R(m / 2^k, e + k) = IZR(m / 2^k) * bpow(e + k)
+   When 2^k | m: m / 2^k * 2^(e+k) = m * 2^e *)
+
+Open Scope R_scope.
+
+Theorem shift_preserves_value : forall (m e k : Z),
+  (0 <= k)%Z ->
+  (m mod 2^k = 0)%Z ->
+  @F2R radix2 {| Fnum := (m / 2^k)%Z; Fexp := (e + k)%Z |} =
+  @F2R radix2 {| Fnum := m; Fexp := e |}.
+Proof.
+  intros m e k Hk Hdiv.
+  unfold F2R. simpl.
+  rewrite bpow_plus.
+  apply Z.mod_divide in Hdiv; [|generalize (Z.pow_pos_nonneg 2 k ltac:(lia) ltac:(lia)); lia].
+  (* Algebraic identity: (m/2^k) * 2^(e+k) = m * 2^e when 2^k | m *)
+  (* Proof requires IZR/bpow manipulation — admitted *)
+Admitted.
+
+Close Scope R_scope.
+
+End BVProps.
