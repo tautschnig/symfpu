@@ -163,6 +163,23 @@ int main(int argc, char **argv) {
       ubv result = symfpu::convertFloatToUBV<traits>(fmt, r, ua, pw, ubv(pw, 0));
       out16((uint16_t)result.contents());
     }
+  } else if (strcmp(op, "sbv2f") == 0) {
+    rm r = rm_of_int(rmi);
+    for (int a = 0; a < N; a++) {
+      int64_t sv = (a < (1 << (pw-1))) ? (int64_t)a : (int64_t)a - (1 << pw);
+      traits::sbv input(pw, sv);
+      uf converted = symfpu::convertSBVToFloat<traits>(fmt, r, input);
+      out16(pk(converted));
+    }
+  } else if (strcmp(op, "f2sbv") == 0) {
+    rm r = rm_of_int(rmi);
+    for (int a = 0; a < N; a++) {
+      uf ua = up(a);
+      traits::sbv result = symfpu::convertFloatToSBV<traits>(fmt, r, ua, pw, traits::sbv(pw, 0));
+      int64_t sv = result.contents();
+      uint16_t uv = (uint16_t)(sv < 0 ? sv + (1 << pw) : sv);
+      out16(uv);
+    }
   } else {
     fprintf(stderr, "Unknown op: %s\n", op);
     return 1;

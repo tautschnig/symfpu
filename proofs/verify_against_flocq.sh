@@ -37,6 +37,11 @@ run_cmp() {
 for op in roundtrip neg abs; do run_cmp $op; done
 for op in sqrt rti; do for rm in 0 1 2 3 4; do run_cmp $op $rm; done; done
 for op in compare max min rem; do run_cmp $op; done
+
+# Conversions with rounding mode
+for op in ubv2f sbv2f f2ubv f2sbv f2f_widen; do
+  for rm in 0 1 2 3 4; do run_cmp $op $rm; done
+done
 for op in add mul div; do
   for rm in 0 1 2 3 4; do echo -n "  $op rm=$rm... "; run_cmp $op $rm; done
 done

@@ -250,3 +250,13 @@ namespace symfpu {
   #endif
   
 }
+
+// Add extract for signed BV (needed by convertSBVToFloat)
+namespace symfpu { namespace simpleExecutable {
+template <>
+bitVector<int64_t> bitVector<int64_t>::extract(bitWidthType upper, bitWidthType lower) const {
+  bitWidthType newWidth = upper - lower + 1;
+  int64_t mask = (newWidth < 64) ? ((1LL << newWidth) - 1) : -1LL;
+  return bitVector<int64_t>(newWidth, (this->value >> lower) & mask);
+}
+}}
