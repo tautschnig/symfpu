@@ -103,6 +103,13 @@ jobs:
           cd proofs
           ./verify_against_flocq.sh 4 5 --skip-fma 2>&1
 
+  linkage-coverage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check proof-implementation linkage coverage
+        run: ./proofs/check_linkage_coverage.sh
+
   code-hygiene:
     runs-on: ubuntu-latest
     steps:

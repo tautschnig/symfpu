@@ -526,6 +526,123 @@ ProofResult prove_rounding_decision_linkage(z3::context &c, const fpt &fmt) {
                symfpu_result.getExpr() == coq_result);
 }
 
+// ============================================================
+// Proof-implementation linkage: multiply special cases
+// Verifies that the Coq transcription in multiply_correct.v
+// matches symfpu's actual addMultiplySpecialCases
+// ============================================================
+ProofResult prove_mul_special_linkage(z3::context &c, const fpt &fmt) {
+  ubv a = symbolic_packed(c, fmt, "a");
+  ubv b = symbolic_packed(c, fmt, "b");
+  rm r = symbolic_rm(c, "rm");
+  uf ua(symfpu::unpack<traits>(fmt, a));
+  uf ub(symfpu::unpack<traits>(fmt, b));
+
+  prop mul_sign(ua.getSign() ^ ub.getSign());
+
+  // symfpu's actual addMultiplySpecialCases
+  uf dummy_arith(prop(false), traits::sbv(ua.getExponent().getWidth(), 0),
+                 traits::ubv(ua.getSignificand().getWidth(), 1));
+  // Use a concrete "arithmetic result" — the special cases should ignore it
+  // when either input is special
+  uf symfpu_result = symfpu::addMultiplySpecialCases<traits>(
+    fmt, ua, ub, mul_sign, dummy_arith);
+
+  // Coq transcription: match on NaN/Inf/Zero
+  auto is_nan_a = ua.getNaN(), is_nan_b = ub.getNaN();
+  auto is_inf_a = ua.getInf(), is_inf_b = ub.getInf();
+  auto is_zero_a = ua.getZero(), is_zero_b = ub.getZero();
+
+  // When either is NaN, or inf*0 / 0*inf: result is NaN
+  prop gen_nan(is_nan_a || is_nan_b ||
+    (is_inf_a && is_zero_b) || (is_zero_a && is_inf_b));
+  // When either is inf (and not nan-generating): result is inf
+  prop gen_inf(!gen_nan && (is_inf_a || is_inf_b));
+  // When either is zero (and not inf/nan): result is zero
+  prop gen_zero(!gen_nan && !gen_inf && (is_zero_a || is_zero_b));
+
+  uf nan_val = uf::makeNaN(fmt);
+  uf inf_val = uf::makeInf(fmt, mul_sign);
+  uf zero_val = uf::makeZero(fmt, mul_sign);
+
+  uf coq_result = ITE(gen_nan, nan_val,
+                  ITE(gen_inf, inf_val,
+                  ITE(gen_zero, zero_val,
+                  dummy_arith)));
+
+  ubv p1 = symfpu::pack<traits>(fmt, symfpu_result);
+  ubv p2 = symfpu::pack<traits>(fmt, coq_result);
+
+  // Only check when at least one input is special
+  z3::expr some_special = gen_nan.getExpr() || gen_inf.getExpr() || gen_zero.getExpr();
+  z3::expr valid_rm = z3::ule(r.getExpr(), c.bv_val(4, 3));
+  return prove(c, "mul_special_linkage", valid_rm && some_special,
+               p1.getExpr() == p2.getExpr());
+}
+
+// Linkage for division special cases
+ProofResult prove_div_special_linkage(z3::context &c, const fpt &fmt) {
+  ubv a = symbolic_packed(c, fmt, "a");
+  ubv b = symbolic_packed(c, fmt, "b");
+  rm r = symbolic_rm(c, "rm");
+  uf ua(symfpu::unpack<traits>(fmt, a));
+  uf ub(symfpu::unpack<traits>(fmt, b));
+  prop div_sign(ua.getSign() ^ ub.getSign());
+
+  uf dummy(prop(false), traits::sbv(ua.getExponent().getWidth(), 0),
+           traits::ubv(ua.getSignificand().getWidth(), 1));
+  uf symfpu_result = symfpu::addDivideSpecialCases<traits>(fmt, ua, ub, div_sign, dummy);
+
+  auto is_nan_a = ua.getNaN(), is_nan_b = ub.getNaN();
+  auto is_inf_a = ua.getInf(), is_inf_b = ub.getInf();
+  auto is_zero_a = ua.getZero(), is_zero_b = ub.getZero();
+
+  prop gen_nan(is_nan_a || is_nan_b || (is_inf_a && is_inf_b) || (is_zero_a && is_zero_b));
+  prop gen_inf(!gen_nan && ((!is_zero_a && is_zero_b) || (is_inf_a && !is_inf_b)));
+  prop gen_zero(!gen_nan && !gen_inf && ((!is_inf_a && is_inf_b) || (is_zero_a && !is_zero_b)));
+
+  uf coq_result = ITE(gen_nan, uf::makeNaN(fmt),
+                  ITE(gen_inf, uf::makeInf(fmt, div_sign),
+                  ITE(gen_zero, uf::makeZero(fmt, div_sign),
+                  dummy)));
+
+  ubv p1 = symfpu::pack<traits>(fmt, symfpu_result);
+  ubv p2 = symfpu::pack<traits>(fmt, coq_result);
+
+  z3::expr some_special = gen_nan.getExpr() || gen_inf.getExpr() || gen_zero.getExpr();
+  z3::expr valid_rm = z3::ule(r.getExpr(), c.bv_val(4, 3));
+  return prove(c, "div_special_linkage", valid_rm && some_special,
+               p1.getExpr() == p2.getExpr());
+}
+
+// Linkage for sqrt special cases
+ProofResult prove_sqrt_special_linkage(z3::context &c, const fpt &fmt) {
+  ubv a = symbolic_packed(c, fmt, "a");
+  rm r = symbolic_rm(c, "rm");
+  uf ua(symfpu::unpack<traits>(fmt, a));
+
+  uf dummy(prop(false), traits::sbv(ua.getExponent().getWidth(), 0),
+           traits::ubv(ua.getSignificand().getWidth(), 1));
+  uf symfpu_result = symfpu::addSqrtSpecialCases<traits>(fmt, ua, ua.getSign(), dummy);
+
+  prop gen_nan(ua.getNaN() || (ua.getSign() && !ua.getZero()));
+  prop gen_inf(ua.getInf() && !ua.getSign());
+  prop gen_zero(ua.getZero());
+
+  uf coq_result = ITE(gen_nan, uf::makeNaN(fmt),
+                  ITE(gen_inf, uf::makeInf(fmt, prop(false)),
+                  ITE(gen_zero, uf::makeZero(fmt, ua.getSign()),
+                  dummy)));
+
+  ubv p1 = symfpu::pack<traits>(fmt, symfpu_result);
+  ubv p2 = symfpu::pack<traits>(fmt, coq_result);
+
+  z3::expr some_special = gen_nan.getExpr() || gen_inf.getExpr() || gen_zero.getExpr();
+  z3::expr valid_rm = z3::ule(r.getExpr(), c.bv_val(4, 3));
+  return prove(c, "sqrt_special_linkage", valid_rm && some_special,
+               p1.getExpr() == p2.getExpr());
+}
+
 int main(int argc, char **argv) {
   // Format sizes to prove. Start small, scale up.
   struct FmtSpec { uint64_t E; uint64_t S; const char *name; };
@@ -545,8 +662,12 @@ int main(int argc, char **argv) {
     z3::context c0;
     symfpu::z3_backend::global_ctx() = &c0;
     fpt fmt0(5, 11); // any format works — rounding decision is format-independent
-    try { all_results.push_back(prove_rounding_decision_linkage(c0, fmt0)); }
-    catch (z3::exception &e) { printf("  ✗ Z3 ERROR in rounding_decision_linkage: %s\n", e.msg()); all_results.push_back({"rounding_decision_linkage", false, e.msg()}); }
+    try {
+      all_results.push_back(prove_rounding_decision_linkage(c0, fmt0));
+    } catch (z3::exception &e) {
+      printf("  ✗ Z3 ERROR in rounding_decision_linkage: %s\n", e.msg());
+      all_results.push_back({"rounding_decision_linkage", false, e.msg()});
+    }
     symfpu::z3_backend::global_ctx() = nullptr;
   }
 
@@ -597,6 +718,16 @@ int main(int argc, char **argv) {
     try { all_results.push_back(prove_add_bypass_agree(c, fmt)); }
     catch (z3::exception &e) { printf("  ✗ Z3 ERROR in add_bypass_agree: %s\n", e.msg()); all_results.push_back({"add_bypass_agree", false, e.msg()}); }
 
+
+
+    try { all_results.push_back(prove_mul_special_linkage(c, fmt)); }
+    catch (z3::exception &e) { printf("  ✗ Z3 ERROR in mul_special_linkage: %s\n", e.msg()); all_results.push_back({"mul_special_linkage", false, e.msg()}); }
+
+    try { all_results.push_back(prove_div_special_linkage(c, fmt)); }
+    catch (z3::exception &e) { printf("  ✗ Z3 ERROR in div_special_linkage: %s\n", e.msg()); all_results.push_back({"div_special_linkage", false, e.msg()}); }
+
+    try { all_results.push_back(prove_sqrt_special_linkage(c, fmt)); }
+    catch (z3::exception &e) { printf("  ✗ Z3 ERROR in sqrt_special_linkage: %s\n", e.msg()); all_results.push_back({"sqrt_special_linkage", false, e.msg()}); }
 
     try { all_results.push_back(prove_rounder_paths_agree(c, fmt)); }
     catch (z3::exception &e) { printf("  ✗ Z3 ERROR in rounder_paths_agree: %s\n", e.msg()); all_results.push_back({"rounder_paths_agree", false, e.msg()}); }
