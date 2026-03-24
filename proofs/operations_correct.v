@@ -324,9 +324,10 @@ Proof.
   apply FLT.generic_format_FLT.
   exists (Defs.Float radix2 n 0).
   - unfold Defs.F2R. simpl. ring.
-  - simpl. unfold FLT.FLT_exp. unfold SpecFloat.fexp.
-    (* |n| < 2^prec means Zdigits radix2 n <= prec *)
-Admitted. (* Needs Zdigits bound — straightforward but verbose *)
+  - simpl. exact Hn.
+  - simpl. unfold SpecFloat.emin.
+    unfold Prec_lt_emax in Hplt. unfold FLX.Prec_gt_0 in Hprec. lia.
+Qed.
 
 Close Scope R_scope.
 
