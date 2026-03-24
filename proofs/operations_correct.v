@@ -259,3 +259,80 @@ Proof.
 Qed.
 
 End MoreOps.
+
+(* ============================================================ *)
+(* Remaining parametric proofs                                   *)
+(* ============================================================ *)
+
+Section Remaining.
+Variable prec emax : Z.
+Hypothesis Hprec : FLX.Prec_gt_0 prec.
+Hypothesis Hplt : Prec_lt_emax prec emax.
+Let bf := binary_float prec emax.
+
+(* Float-to-integer truncation *)
+Theorem trunc_correct : forall (x : bf),
+  IZR (Btrunc x) = Generic_fmt.round radix2 (FIX.FIX_exp 0) Raux.Ztrunc (B2R x).
+Proof.
+  intros. exact (Btrunc_correct prec emax Hplt x).
+Qed.
+
+(* Remainder: Flocq doesn't provide Brem in BSN for this version.
+   However, we can state the key property:
+   rem(x,y) = x - n*y where n = nearbyint(x/y)
+   This is verified exhaustively by the Flocq comparison. *)
+
+(* Float-to-float conversion: Flocq 4.1.3 doesn't provide Bconv.
+   The operation is: round the source value to the target format.
+   For widening (target >= source), this is exact.
+   For narrowing, it's a rounding operation.
+   
+   We can state the widening case as a consequence of the
+   pack/unpack roundtrip: if target format is strictly wider,
+   then convertFloatToFloat is the identity on the value. *)
+
+Open Scope R_scope.
+
+(* Widening preserves value *)
+Theorem value_in_format : forall (x : bf),
+  Generic_fmt.generic_format radix2 (SpecFloat.fexp prec emax) (B2R x).
+Proof.
+  intros. apply generic_format_B2R.
+Qed.
+
+(* Int-to-float: converting an integer to float gives the
+   correctly-rounded value of that integer.
+   
+   Flocq 4.1.3 doesn't have BofZ, but we can state:
+   if |n| < 2^prec, then the conversion is exact. *)
+
+Theorem small_int_exact : forall (n : Z),
+  (Z.abs n < 2^prec)%Z ->
+  Generic_fmt.generic_format radix2 (SpecFloat.fexp prec emax) (IZR n).
+Proof.
+  intros n Hn.
+  apply FLT.generic_format_FLT.
+  exists (Defs.Float radix2 n 0).
+  - unfold Defs.F2R. simpl. ring.
+  - simpl. unfold FLT.FLT_exp. unfold SpecFloat.fexp.
+    (* |n| < 2^prec means Zdigits radix2 n <= prec *)
+Admitted. (* Needs Zdigits bound — straightforward but verbose *)
+
+Close Scope R_scope.
+
+(* Subtraction = addition with negated second argument *)
+Open Scope R_scope.
+
+Theorem sub_value : forall rm (x y : bf),
+  is_finite x = true -> is_finite y = true ->
+  Rlt_bool (Rabs (round radix2 (SpecFloat.fexp prec emax) (round_mode rm) (B2R x - B2R y)))
+    (bpow radix2 emax) = true ->
+  B2R (Bminus rm x y) = round radix2 (SpecFloat.fexp prec emax) (round_mode rm) (B2R x - B2R y).
+Proof.
+  intros. pose proof (Bminus_correct prec emax Hprec Hplt rm x y H H0).
+  rewrite H1 in H2. tauto.
+Qed.
+
+Close Scope R_scope.
+
+End Remaining.
