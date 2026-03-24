@@ -296,12 +296,20 @@ Theorem shift_preserves_value : forall (m e k : Z),
   @F2R radix2 {| Fnum := m; Fexp := e |}.
 Proof.
   intros m e k Hk Hdiv.
-  unfold F2R. simpl.
+  unfold F2R. simpl Fnum. simpl Fexp.
   rewrite bpow_plus.
-  apply Z.mod_divide in Hdiv; [|generalize (Z.pow_pos_nonneg 2 k ltac:(lia) ltac:(lia)); lia].
-  (* Algebraic identity: (m/2^k) * 2^(e+k) = m * 2^e when 2^k | m *)
-  (* Proof requires IZR/bpow manipulation — admitted *)
-Admitted.
+  rewrite (Rmult_comm (bpow radix2 e) (bpow radix2 k)).
+  rewrite <- Rmult_assoc.
+  apply Rmult_eq_compat_r.
+  rewrite <- IZR_Zpower by lia.
+  rewrite <- mult_IZR.
+  apply IZR_eq.
+  change (radix_val radix2) with 2%Z.
+  rewrite Z.mul_comm. symmetry.
+  apply Z.div_exact.
+  - generalize (Z.pow_pos_nonneg 2 k ltac:(lia) ltac:(lia)); lia.
+  - exact Hdiv.
+Qed.
 
 Close Scope R_scope.
 
