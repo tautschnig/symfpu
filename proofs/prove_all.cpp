@@ -471,6 +471,28 @@ ProofResult prove_f2bv_rtz_agree(z3::context &c, const fpt &fmt) {
                general.getExpr() == fast.getExpr());
 }
 
+
+// #9: originalRounder agrees with customRounder (default rounder)
+ProofResult prove_rounder_paths_agree(z3::context &c, const fpt &fmt) {
+  ubv a = symbolic_packed(c, fmt, "a");
+  rm r = symbolic_rm(c, "rm");
+  uf ua(symfpu::unpack<traits>(fmt, a));
+  // Multiply produces an extended-format result that goes through the rounder
+  ubv b = symbolic_packed(c, fmt, "b");
+  uf ub(symfpu::unpack<traits>(fmt, b));
+  // Use multiply's arithmetic result as input to both rounders
+  uf arith = symfpu::arithmeticMultiply<traits>(fmt, ua, ub);
+  uf r1 = symfpu::rounder<traits>(fmt, r, arith);
+  uf r2 = symfpu::originalRounder<traits>(fmt, r, arith);
+  ubv p1 = symfpu::pack<traits>(fmt, r1);
+  ubv p2 = symfpu::pack<traits>(fmt, r2);
+  z3::expr nan1 = packed_is_nan(c, fmt, p1.getExpr());
+  z3::expr nan2 = packed_is_nan(c, fmt, p2.getExpr());
+  z3::expr valid_rm = z3::ule(r.getExpr(), c.bv_val(4, 3));
+  return prove(c, "rounder_paths_agree", valid_rm,
+               (nan1 && nan2) || (p1.getExpr() == p2.getExpr()));
+}
+
 int main(int argc, char **argv) {
   // Format sizes to prove. Start small, scale up.
   struct FmtSpec { uint64_t E; uint64_t S; const char *name; };
@@ -531,6 +553,10 @@ int main(int argc, char **argv) {
 
     try { all_results.push_back(prove_add_bypass_agree(c, fmt)); }
     catch (z3::exception &e) { printf("  ✗ Z3 ERROR in add_bypass_agree: %s\n", e.msg()); all_results.push_back({"add_bypass_agree", false, e.msg()}); }
+
+
+    try { all_results.push_back(prove_rounder_paths_agree(c, fmt)); }
+    catch (z3::exception &e) { printf("  ✗ Z3 ERROR in rounder_paths_agree: %s\n", e.msg()); all_results.push_back({"rounder_paths_agree", false, e.msg()}); }
 
     try { all_results.push_back(prove_f2bv_rtz_agree(c, fmt)); }
     catch (z3::exception &e) { printf("  ✗ Z3 ERROR in f2bv_rtz_agree: %s\n", e.msg()); all_results.push_back({"f2bv_rtz_agree", false, e.msg()}); }
