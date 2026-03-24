@@ -34,7 +34,12 @@ Proof. destruct x; reflexivity. Qed.
 Lemma compare_refl : forall x : bf,
   is_nan x = false -> Bcompare x x = Some Eq.
 Proof.
-Admitted. (* BSN SFcompare opacity *)
+  intros x Hnn.
+  destruct x as [s|s| |s m e H]; simpl in *; try discriminate; try reflexivity.
+  - (* infinity *) destruct s; reflexivity.
+  - (* finite *) rewrite (Bcompare_correct prec emax); [|reflexivity|reflexivity].
+    f_equal. apply Raux.Rcompare_Eq. reflexivity.
+Qed.
 
 
 
@@ -233,9 +238,14 @@ Check binary_float_of_bits_of_binary_float.
 (* Compare_refl: fix the Admitted from earlier *)
 Lemma compare_refl_fix : forall (x : bf),
   is_nan x = false -> Bcompare x x = Some Eq.
-Proof.
-  intros x Hnn.
-  Admitted.
+Proof. intros x Hnn.
+  destruct x as [sx|sx| |sx mx ex Hx]; simpl in Hnn; try discriminate; try reflexivity.
+  - destruct sx; reflexivity.
+  - rewrite (Bcompare_correct prec emax); [|reflexivity|reflexivity].
+    f_equal. apply Raux.Rcompare_Eq. reflexivity.
+Qed.
+
+
 
 
 
