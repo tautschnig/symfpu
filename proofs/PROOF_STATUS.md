@@ -93,33 +93,35 @@ agreement, division identities, sqrt properties, NaN propagation.
 
 ## What is NOT Proved (Gaps)
 
-### Gap 1: Format generality (PARTIALLY CLOSED)
+### Gap 1: Format generality (MOSTLY CLOSED)
 
-The Coq proofs now cover all operations parametrically:
+43 Qed, 3 Admitted across 3 Coq files, covering:
 
-| Operation | Special cases | Arithmetic core | Status |
-|-----------|--------------|-----------------|--------|
-| Rounding (all modes) | — | ✓ Complete (10 theorems) | ✓ |
-| Multiply | ✓ | ✓ | ✓ |
-| Add | — | ✓ (add_value) | ✓ |
-| Divide | ✓ (div_special) | ✓ (div_value) | ✓ |
-| Sqrt | ✓ (sqrt_special) | ✓ (sqrt_value) | ✓ |
-| FMA | — | ✓ (fma_value) | ✓ |
-| Negate/Abs | ✓ | — | ✓ |
-| Compare | Partial (1 Admitted) | — | Mostly ✓ |
-| Classify | ✓ | — | ✓ |
-| Remainder | — | — | Not started |
-| Conversions | — | — | Not started |
-| Pack/unpack | — | — | Not started |
+| Category | Theorems | Status |
+|----------|----------|--------|
+| Rounding (all 5 modes + Flocq bridge) | 10 | ✓ |
+| Multiply (full chain) | 9 | ✓ |
+| Sign ops | 3 | ✓ |
+| Classification | 3 | ✓ |
+| Comparison | 3 | 2 Admitted (BSN opacity) |
+| Special cases (mul, div, sqrt, add) | 4 | ✓ |
+| Arithmetic core (add, mul, div, sqrt, fma, sub) | 6 | ✓ |
+| Overflow (add, div, fma) | 3 | ✓ |
+| RoundToIntegral | 2 | ✓ |
+| Float-to-int truncation | 1 | ✓ |
+| Format membership | 1 | ✓ |
+| Int-to-float exactness | 1 | Admitted (Zdigits) |
+| Pack/unpack | — | Cited from Flocq |
 
-The arithmetic core theorems (add_value, mul_value, div_value, sqrt_value,
-fma_value) state: for finite inputs where the rounded result doesn't overflow,
-the operation returns the correctly-rounded value. These are extracted directly
-from Flocq's own correctness theorems.
+Remaining without parametric proofs:
+- Float-to-float conversion (Flocq 4.1.3 lacks Bconv)
+- Int-to-float rounding (Flocq 4.1.3 lacks BofZ)
+- Float-to-int with rounding modes (only truncation proved)
+- Remainder (Flocq BSN lacks Brem)
 
-Remaining for full format generality: remainder, conversions, pack/unpack
-need parametric proofs. The overflow case for each operation also needs
-a parametric proof (currently only proved for multiply).
+These are verified exhaustively via the Flocq comparison but lack
+parametric Coq proofs due to missing Flocq 4.1.3 infrastructure.
+Upgrading to Flocq 4.2+ would provide Bconv and BofZ.
 
 ### Gap 2: FMA at larger formats
 
