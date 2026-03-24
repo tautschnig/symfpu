@@ -143,9 +143,30 @@ of these and is a strict superset of master. Standard IEEE formats
 
 ### Gap 6: Template instantiation faithfulness
 
-The Z3 backend is a direct C++ template instantiation of symfpu. We claim
-this faithfully represents the algorithm. This is true by construction but
-not formally verified.
+The Z3 backend is a direct C++ template instantiation of symfpu — the same
+C++ template code runs with Z3 expression types instead of concrete integers.
+This is correct by construction (same source code) but not independently
+verified.
+
+Specifically, the proof chain for arithmetic operations is:
+
+```
+Coq: round(exact_result) is correct IEEE 754 answer     [Flocq]
+Coq: symfpu's rounding = Flocq's round                  [rounder_correct.v]
+Coq: exact_product_real: F2R(mx,ex)*F2R(my,ey) = F2R(mx*my,ex+ey)
+Z3:  symfpu's C++ multiply = arith + round + special     [arith_mul_linkage]
+Z3:  symfpu's C++ special cases match Coq transcription   [mul_special_linkage]
+Z3:  symfpu's C++ rounding decision matches Coq           [rounding_decision_linkage]
+```
+
+The unlinked step: `arithmeticMultiply`'s bitvector computation (significand
+multiply, exponent add, normalization shift) produces the value described by
+`exact_product_real`. This is proved in Coq for the mathematical algorithm
+but the connection to the C++ bitvector code relies on the template
+instantiation argument. A formal verification of this step would require
+either (a) transcribing the bitvector operations into Coq and proving they
+compute the correct integer arithmetic, or (b) using a C/C++ verification
+tool (CBMC, Frama-C) on the actual source code.
 
 
 ## Bugs Found
