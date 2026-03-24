@@ -780,9 +780,9 @@ int main(int argc, char **argv) {
     fpt fmt0(5, 11); // any format works — rounding decision is format-independent
     try {
       all_results.push_back(prove_rounding_decision_linkage(c0, fmt0));
-    } catch (z3::exception &e) {
-      printf("  ✗ Z3 ERROR in rounding_decision_linkage: %s\n", e.msg());
-      all_results.push_back({"rounding_decision_linkage", false, e.msg()});
+    } catch (std::exception &e) {
+      printf("  ✗ Z3 ERROR in rounding_decision_linkage: %s\n", e.what());
+      all_results.push_back({"rounding_decision_linkage", false, e.what()});
     }
     symfpu::z3_backend::global_ctx() = nullptr;
   }
@@ -798,83 +798,83 @@ int main(int argc, char **argv) {
 
     // 1. Pack/unpack roundtrip
     try { all_results.push_back(prove_pack_unpack_roundtrip(c, fmt)); }
-    catch (z3::exception &e) { printf("  ✗ Z3 ERROR in pack_unpack_roundtrip: %s\n", e.msg()); all_results.push_back({"pack_unpack_roundtrip", false, e.msg()}); }
+    catch (std::exception &e) { printf("  ✗ Z3 ERROR in pack_unpack_roundtrip: %s\n", e.what()); all_results.push_back({"pack_unpack_roundtrip", false, e.what()}); }
 
     // 2. Classification
     try { auto r = prove_classify(c, fmt); all_results.insert(all_results.end(), r.begin(), r.end()); }
-    catch (z3::exception &e) { printf("  ✗ Z3 ERROR in classify: %s\n", e.msg()); all_results.push_back({"classify", false, e.msg()}); }
+    catch (std::exception &e) { printf("  ✗ Z3 ERROR in classify: %s\n", e.what()); all_results.push_back({"classify", false, e.what()}); }
 
     // 3. Sign operations
     try { auto r = prove_sign_ops(c, fmt); all_results.insert(all_results.end(), r.begin(), r.end()); }
-    catch (z3::exception &e) { printf("  ✗ Z3 ERROR in sign_ops: %s\n", e.msg()); all_results.push_back({"sign_ops", false, e.msg()}); }
+    catch (std::exception &e) { printf("  ✗ Z3 ERROR in sign_ops: %s\n", e.what()); all_results.push_back({"sign_ops", false, e.what()}); }
 
     // 4. Comparisons
     try { auto r = prove_comparisons(c, fmt); all_results.insert(all_results.end(), r.begin(), r.end()); }
-    catch (z3::exception &e) { printf("  ✗ Z3 ERROR in comparisons: %s\n", e.msg()); all_results.push_back({"comparisons", false, e.msg()}); }
+    catch (std::exception &e) { printf("  ✗ Z3 ERROR in comparisons: %s\n", e.what()); all_results.push_back({"comparisons", false, e.what()}); }
 
     // 5. Algebraic properties of arithmetic
     try { all_results.push_back(prove_add_commutative(c, fmt)); }
-    catch (z3::exception &e) { printf("  ✗ Z3 ERROR in add_commutative: %s\n", e.msg()); all_results.push_back({"add_commutative", false, e.msg()}); }
+    catch (std::exception &e) { printf("  ✗ Z3 ERROR in add_commutative: %s\n", e.what()); all_results.push_back({"add_commutative", false, e.what()}); }
 
     try { all_results.push_back(prove_mul_commutative(c, fmt)); }
-    catch (z3::exception &e) { printf("  ✗ Z3 ERROR in mul_commutative: %s\n", e.msg()); all_results.push_back({"mul_commutative", false, e.msg()}); }
+    catch (std::exception &e) { printf("  ✗ Z3 ERROR in mul_commutative: %s\n", e.what()); all_results.push_back({"mul_commutative", false, e.what()}); }
 
     try { all_results.push_back(prove_add_zero_identity(c, fmt)); }
-    catch (z3::exception &e) { printf("  ✗ Z3 ERROR in add_zero_identity: %s\n", e.msg()); all_results.push_back({"add_zero_identity", false, e.msg()}); }
+    catch (std::exception &e) { printf("  ✗ Z3 ERROR in add_zero_identity: %s\n", e.what()); all_results.push_back({"add_zero_identity", false, e.what()}); }
 
     try { all_results.push_back(prove_mul_one_identity(c, fmt)); }
-    catch (z3::exception &e) { printf("  ✗ Z3 ERROR in mul_one_identity: %s\n", e.msg()); all_results.push_back({"mul_one_identity", false, e.msg()}); }
+    catch (std::exception &e) { printf("  ✗ Z3 ERROR in mul_one_identity: %s\n", e.what()); all_results.push_back({"mul_one_identity", false, e.what()}); }
 
     try { all_results.push_back(prove_sub_is_add_neg(c, fmt)); }
-    catch (z3::exception &e) { printf("  ✗ Z3 ERROR in sub_is_add_neg: %s\n", e.msg()); all_results.push_back({"sub_is_add_neg", false, e.msg()}); }
+    catch (std::exception &e) { printf("  ✗ Z3 ERROR in sub_is_add_neg: %s\n", e.what()); all_results.push_back({"sub_is_add_neg", false, e.what()}); }
 
     try { all_results.push_back(prove_add_paths_agree(c, fmt)); }
-    catch (z3::exception &e) { printf("  ✗ Z3 ERROR in add_paths_agree: %s\n", e.msg()); all_results.push_back({"add_paths_agree", false, e.msg()}); }
+    catch (std::exception &e) { printf("  ✗ Z3 ERROR in add_paths_agree: %s\n", e.what()); all_results.push_back({"add_paths_agree", false, e.what()}); }
 
     try { all_results.push_back(prove_add_bypass_agree(c, fmt)); }
-    catch (z3::exception &e) { printf("  ✗ Z3 ERROR in add_bypass_agree: %s\n", e.msg()); all_results.push_back({"add_bypass_agree", false, e.msg()}); }
+    catch (std::exception &e) { printf("  ✗ Z3 ERROR in add_bypass_agree: %s\n", e.what()); all_results.push_back({"add_bypass_agree", false, e.what()}); }
 
 
 
     try { all_results.push_back(prove_mul_special_linkage(c, fmt)); }
-    catch (z3::exception &e) { printf("  ✗ Z3 ERROR in mul_special_linkage: %s\n", e.msg()); all_results.push_back({"mul_special_linkage", false, e.msg()}); }
+    catch (std::exception &e) { printf("  ✗ Z3 ERROR in mul_special_linkage: %s\n", e.what()); all_results.push_back({"mul_special_linkage", false, e.what()}); }
 
     try { all_results.push_back(prove_div_special_linkage(c, fmt)); }
-    catch (z3::exception &e) { printf("  ✗ Z3 ERROR in div_special_linkage: %s\n", e.msg()); all_results.push_back({"div_special_linkage", false, e.msg()}); }
+    catch (std::exception &e) { printf("  ✗ Z3 ERROR in div_special_linkage: %s\n", e.what()); all_results.push_back({"div_special_linkage", false, e.what()}); }
 
 
     try { all_results.push_back(prove_overflow_sign(c, fmt)); }
-    catch (z3::exception &e) { printf("  ✗ Z3 ERROR in overflow_sign: %s\n", e.msg()); all_results.push_back({"overflow_sign", false, e.msg()}); }
+    catch (std::exception &e) { printf("  ✗ Z3 ERROR in overflow_sign: %s\n", e.what()); all_results.push_back({"overflow_sign", false, e.what()}); }
 
     try { all_results.push_back(prove_arith_mul_linkage(c, fmt)); }
-    catch (z3::exception &e) { printf("  ✗ Z3 ERROR in arith_mul_linkage: %s\n", e.msg()); all_results.push_back({"arith_mul_linkage", false, e.msg()}); }
+    catch (std::exception &e) { printf("  ✗ Z3 ERROR in arith_mul_linkage: %s\n", e.what()); all_results.push_back({"arith_mul_linkage", false, e.what()}); }
 
     try { all_results.push_back(prove_arith_div_linkage(c, fmt)); }
-    catch (z3::exception &e) { printf("  ✗ Z3 ERROR in arith_div_linkage: %s\n", e.msg()); all_results.push_back({"arith_div_linkage", false, e.msg()}); }
+    catch (std::exception &e) { printf("  ✗ Z3 ERROR in arith_div_linkage: %s\n", e.what()); all_results.push_back({"arith_div_linkage", false, e.what()}); }
 
     try { all_results.push_back(prove_sqrt_special_linkage(c, fmt)); }
-    catch (z3::exception &e) { printf("  ✗ Z3 ERROR in sqrt_special_linkage: %s\n", e.msg()); all_results.push_back({"sqrt_special_linkage", false, e.msg()}); }
+    catch (std::exception &e) { printf("  ✗ Z3 ERROR in sqrt_special_linkage: %s\n", e.what()); all_results.push_back({"sqrt_special_linkage", false, e.what()}); }
 
     try { all_results.push_back(prove_rounder_paths_agree(c, fmt)); }
-    catch (z3::exception &e) { printf("  ✗ Z3 ERROR in rounder_paths_agree: %s\n", e.msg()); all_results.push_back({"rounder_paths_agree", false, e.msg()}); }
+    catch (std::exception &e) { printf("  ✗ Z3 ERROR in rounder_paths_agree: %s\n", e.what()); all_results.push_back({"rounder_paths_agree", false, e.what()}); }
 
     try { all_results.push_back(prove_f2bv_rtz_agree(c, fmt)); }
-    catch (z3::exception &e) { printf("  ✗ Z3 ERROR in f2bv_rtz_agree: %s\n", e.msg()); all_results.push_back({"f2bv_rtz_agree", false, e.msg()}); }
+    catch (std::exception &e) { printf("  ✗ Z3 ERROR in f2bv_rtz_agree: %s\n", e.what()); all_results.push_back({"f2bv_rtz_agree", false, e.what()}); }
 
     try { all_results.push_back(prove_div_one_identity(c, fmt)); }
-    catch (z3::exception &e) { printf("  ✗ Z3 ERROR in div_one_identity: %s\n", e.msg()); all_results.push_back({"div_one_identity", false, e.msg()}); }
+    catch (std::exception &e) { printf("  ✗ Z3 ERROR in div_one_identity: %s\n", e.what()); all_results.push_back({"div_one_identity", false, e.what()}); }
 
     try { all_results.push_back(prove_div_self(c, fmt)); }
-    catch (z3::exception &e) { printf("  ✗ Z3 ERROR in div_self: %s\n", e.msg()); all_results.push_back({"div_self", false, e.msg()}); }
+    catch (std::exception &e) { printf("  ✗ Z3 ERROR in div_self: %s\n", e.what()); all_results.push_back({"div_self", false, e.what()}); }
 
     try { all_results.push_back(prove_sqrt_one(c, fmt)); }
-    catch (z3::exception &e) { printf("  ✗ Z3 ERROR in sqrt_one: %s\n", e.msg()); all_results.push_back({"sqrt_one", false, e.msg()}); }
+    catch (std::exception &e) { printf("  ✗ Z3 ERROR in sqrt_one: %s\n", e.what()); all_results.push_back({"sqrt_one", false, e.what()}); }
 
     try { all_results.push_back(prove_sqrt_non_negative(c, fmt)); }
-    catch (z3::exception &e) { printf("  ✗ Z3 ERROR in sqrt_non_negative: %s\n", e.msg()); all_results.push_back({"sqrt_non_negative", false, e.msg()}); }
+    catch (std::exception &e) { printf("  ✗ Z3 ERROR in sqrt_non_negative: %s\n", e.what()); all_results.push_back({"sqrt_non_negative", false, e.what()}); }
 
     try { all_results.push_back(prove_nan_propagation(c, fmt)); }
-    catch (z3::exception &e) { printf("  ✗ Z3 ERROR in nan_propagation: %s\n", e.msg()); all_results.push_back({"nan_propagation", false, e.msg()}); }
+    catch (std::exception &e) { printf("  ✗ Z3 ERROR in nan_propagation: %s\n", e.what()); all_results.push_back({"nan_propagation", false, e.what()}); }
 
 
 
