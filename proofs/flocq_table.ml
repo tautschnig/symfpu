@@ -210,7 +210,12 @@ let oracle_rem zmw zew za zb =
       | _ -> QA.zero in
     let xq = to_q ua and yq = to_q ub in
     let rem_q = QA.sub xq (QA.mul (QA.of_bigint n) yq) in
-    round_q_to_float mw ew 0 rem_q  (* RNE — remainder is exact, mode doesn't matter *)
+    if QA.sign rem_q = 0 then
+      (* Zero remainder: sign = sign of x (IEEE 754) *)
+      let sx = match ua with B754_finite (true, _, _) -> true | _ -> false in
+      z_of_int (if sx then 1 lsl (1 + ew + mw - 1) else 0)
+    else
+      round_q_to_float mw ew 0 rem_q
 
 let () =
   let mw = int_of_string Sys.argv.(1) in
