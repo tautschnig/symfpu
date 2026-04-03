@@ -334,6 +334,9 @@ template <class t>
 
    PRECONDITION(targetWidth > 0);
    PRECONDITION(decimalPointPosition < targetWidth);
+   // Caller must handle Inf, NaN, and overflow (value >= 2^targetWidth)
+   PRECONDITION(!input.getNaN());
+   PRECONDITION(!input.getInf());
 
    // A working significand of the right length
    ubv significand(input.getSignificand());

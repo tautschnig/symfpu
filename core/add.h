@@ -243,7 +243,8 @@ template <class t>
    // Optimisation : compact these comparisons at the bit-level
    prop diffIsZero(absoluteExponentDifference == sbv::zero(exponentWidth));
    prop diffIsOne(absoluteExponentDifference == sbv::one(exponentWidth));
-   prop diffIsGreaterThanPrecision(sbv(exponentWidth, significandWidth) < absoluteExponentDifference);  // Assumes this is representable
+   PRECONDITION(significandWidth < (1ULL << (exponentWidth - 1)));  // significandWidth must fit in signed exponentWidth
+   prop diffIsGreaterThanPrecision(sbv(exponentWidth, significandWidth) < absoluteExponentDifference);
    prop diffIsTwoToPrecision(!diffIsZero && !diffIsOne && !diffIsGreaterThanPrecision);
    prop diffIsGreaterThanPrecisionPlusOne(sbv(exponentWidth, significandWidth + 1) < absoluteExponentDifference);
   
@@ -347,9 +348,9 @@ template <class t>
    // Extended so no info lost, negate before shift so that sign-extension works
    ubv negatedSmaller(conditionalNegate<t,ubv,prop>(!effectiveAdd, ssig));
 
+   PRECONDITION(exponentWidth <= significandWidth);  // Shift amount must fit in significand width
    ubv shiftAmount(ec.absoluteExponentDifference.toUnsigned() // Safe as >= 0
-		   .resize(negatedSmaller.getWidth()));  // Safe as long as the significand has more bits than the exponent
-   INVARIANT(exponentWidth <= significandWidth);
+		   .resize(negatedSmaller.getWidth()));
 
 
    // Shift the smaller significand

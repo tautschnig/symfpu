@@ -349,6 +349,10 @@ template <class t>
   // Also, do not round special values.
   // Note that this relies on these having default values and 
   // the code that calls the rounder constructing uf from parts.
+  // Note: NaN, Inf, Zero have default values that make the rounder produce
+  // valid (if meaningless) results. These are not enforced as preconditions
+  // because the caller may pass special values through the rounder and
+  // override the result with special case handling afterwards.
   //PRECONDITION(!uf.getNaN());
   //PRECONDITION(!uf.getInf());
   //PRECONDITION(!uf.getZero());
