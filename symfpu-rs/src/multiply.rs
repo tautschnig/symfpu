@@ -6,7 +6,7 @@ use crate::operations::*;
 use crate::rounder::rounder;
 use std::ops::Not;
 
-fn add_multiply_special_cases<B: Backend>(
+pub fn add_multiply_special_cases<B: Backend>(
     fmt: &FPFormat, left: &UnpackedFloat<B>, right: &UnpackedFloat<B>,
     sign: &B::Prop, result: &UnpackedFloat<B>,
 ) -> UnpackedFloat<B> {

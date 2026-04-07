@@ -92,6 +92,66 @@ fn main() {
                 out.write_all(&pk(&r).to_le_bytes()).unwrap();
             }
         }
+        "fma" => {
+            for a in 0..n {
+                let ua = up(a);
+                for b in 0..n {
+                    let ub = up(b);
+                    for c in 0..n {
+                        let r = symfpu_rs::fma::fma::<Exec>(&fmt, &rm, &ua, &ub, &up(c));
+                        out.write_all(&pk(&r).to_le_bytes()).unwrap();
+                    }
+                }
+            }
+        }
+        "rem" => {
+            for a in 0..n {
+                let ua = up(a);
+                for b in 0..n {
+                    let r = symfpu_rs::remainder::remainder::<Exec>(&fmt, &ua, &up(b));
+                    out.write_all(&pk(&r).to_le_bytes()).unwrap();
+                }
+            }
+        }
+        "compare" => {
+            for a in 0..n {
+                let ua = up(a);
+                for b in 0..n {
+                    let ub = up(b);
+                    let is_nan_a = symfpu_rs::classify::is_nan::<Exec>(&fmt, &ua);
+                    let is_nan_b = symfpu_rs::classify::is_nan::<Exec>(&fmt, &ub);
+                    let v: i16 = if is_nan_a || is_nan_b { 2 }
+                        else if symfpu_rs::compare::less_than::<Exec>(&fmt, &ua, &ub) { -1 }
+                        else if symfpu_rs::compare::ieee754_equal::<Exec>(&fmt, &ua, &ub) { 0 }
+                        else { 1 };
+                    out.write_all(&v.to_le_bytes()).unwrap();
+                }
+            }
+        }
+        "max" => {
+            for a in 0..n {
+                let ua = up(a);
+                for b in 0..n {
+                    let r = symfpu_rs::compare::max::<Exec>(&fmt, &ua, &up(b), &false);
+                    out.write_all(&pk(&r).to_le_bytes()).unwrap();
+                }
+            }
+        }
+        "min" => {
+            for a in 0..n {
+                let ua = up(a);
+                for b in 0..n {
+                    let r = symfpu_rs::compare::min::<Exec>(&fmt, &ua, &up(b), &false);
+                    out.write_all(&pk(&r).to_le_bytes()).unwrap();
+                }
+            }
+        }
+        "rti" => {
+            for a in 0..n {
+                let r = symfpu_rs::convert::round_to_integral::<Exec>(&fmt, &rm, &up(a));
+                out.write_all(&pk(&r).to_le_bytes()).unwrap();
+            }
+        }
         _ => { eprintln!("Unknown op: {}", op); std::process::exit(1); }
     }
 }

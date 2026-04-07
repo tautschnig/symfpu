@@ -30,8 +30,13 @@ pub fn fma<B: Backend>(
     // Extend addend to match
     let ext_add = convert_to_wider::<B>(fmt, &ext_fmt, add_arg);
 
+    // Apply multiply special cases to get proper flags (zero, inf, nan)
+    let arith_sign = left_mul.get_sign().xor(right_mul.get_sign());
+    let mul_with_flags = crate::multiply::add_multiply_special_cases::<B>(
+        &ext_fmt, left_mul, right_mul, &arith_sign, &arith_mul);
+
     // Add in extended precision
-    let add_result = crate::add::add::<B>(&ext_fmt, rm, &arith_mul, &ext_add, &B::Prop::new(true));
+    let add_result = crate::add::add::<B>(&ext_fmt, rm, &mul_with_flags, &ext_add, &B::Prop::new(true));
 
     // Round to target
     let rounded = rounder::<B>(fmt, rm, &add_result);
@@ -60,6 +65,10 @@ pub fn fma<B: Backend>(
         ),
     );
 
+    // If multiply result is zero (either input is zero), return add(0, addend)
+    // which is just addend (with correct sign handling)
+    let mul_result_zero = mul_is_zero.and(&mul_is_nan.clone().not());
+
     // Addition special cases
     let add_nan = mul_with_special.get_nan().or(add_arg.get_nan());
     let both_inf = mul_with_special.get_inf().and(add_arg.get_inf());
@@ -75,13 +84,13 @@ pub fn fma<B: Backend>(
     let id_left = mul_with_special.get_zero().clone().not().and(add_arg.get_zero());
 
     ite_unpacked::<B>(
-        &id_right, add_arg,
+        &gen_nan, &UnpackedFloat::make_nan(fmt),
         &ite_unpacked::<B>(
-            &id_left, &mul_with_special,
+            &gen_inf, &UnpackedFloat::make_inf(fmt, sign_of_inf),
             &ite_unpacked::<B>(
-                &gen_nan, &UnpackedFloat::make_nan(fmt),
+                &id_right, add_arg,
                 &ite_unpacked::<B>(
-                    &gen_inf, &UnpackedFloat::make_inf(fmt, sign_of_inf),
+                    &id_left, &mul_with_special,
                     &rounded,
                 ),
             ),

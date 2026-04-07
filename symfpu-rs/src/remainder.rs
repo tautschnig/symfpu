@@ -40,7 +40,9 @@ pub fn remainder<B: Backend>(
     let first = divide_step::<B>(&lsig, &rsig).result;
     let mut running = first;
 
-    let max_diff = UnpackedFloat::<B>::exponent_width(fmt) * 2; // conservative bound
+    let max_normal_exp = (1u64 << (fmt.exponent_width() - 1)) - 1;
+    let min_sub_exp = max_normal_exp + (fmt.significand_width() - 2);
+    let max_diff = max_normal_exp + min_sub_exp; // maximumExponentDifference
     for i in (1..max_diff).rev() {
         let need_prev = exp_diff.gt(&B::SBV::from_val(ed_width, i));
         let r = B::ite_ubv(&need_prev, &running, &lsig);
