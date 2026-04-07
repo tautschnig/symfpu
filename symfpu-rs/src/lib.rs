@@ -12,3 +12,6 @@ pub mod divide;
 pub mod sqrt;
 pub mod compare;
 pub mod add;
+pub mod fma;
+pub mod remainder;
+pub mod convert;

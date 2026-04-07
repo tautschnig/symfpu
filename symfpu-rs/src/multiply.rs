@@ -29,7 +29,7 @@ fn add_multiply_special_cases<B: Backend>(
     )
 }
 
-fn arithmetic_multiply<B: Backend>(
+pub fn arithmetic_multiply<B: Backend>(
     fmt: &FPFormat, left: &UnpackedFloat<B>, right: &UnpackedFloat<B>,
 ) -> UnpackedFloat<B> {
     let mul_sign = left.get_sign().xor(right.get_sign());
