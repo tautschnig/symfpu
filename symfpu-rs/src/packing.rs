@@ -100,7 +100,12 @@ pub fn pack<B: Backend>(fmt: &FPFormat, uf: &UnpackedFloat<B>) -> B::UBV {
     let drop_leading_one = unpacked_sig.extract(packed_sig_width - 1, 0);
 
     let subnormal_amount = uf.get_subnormal_amount(fmt);
-    let shift = subnormal_amount.to_unsigned().match_width(unpacked_sig);
+    let sa_unsigned = subnormal_amount.to_unsigned();
+    let shift = if sa_unsigned.width() <= unpacked_sig.width() {
+        sa_unsigned.match_width(unpacked_sig)
+    } else {
+        sa_unsigned.resize(unpacked_sig.width())
+    };
     let corrected_subnormal = (unpacked_sig.clone() >> shift).extract(packed_sig_width - 1, 0);
 
     let nan_pattern = UnpackedFloat::<B>::leading_one(packed_sig_width);

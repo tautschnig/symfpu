@@ -46,7 +46,7 @@ fn arithmetic_divide<B: Backend>(
     let top_bit_set = top_bit.is_all_ones();
 
     let aligned_exp = conditional_decrement::<B>(&top_bit_set.clone().not(), &exp_diff);
-    let aligned_sig = conditional_left_shift_one::<B>(&top_bit_set, &divided.result);
+    let aligned_sig = conditional_left_shift_one::<B>(&top_bit_set.clone().not(), &divided.result);
     let finished_sig = aligned_sig.clone()
         | B::UBV::from_prop(&divided.remainder_bit).extend(res_width - 1);
 
