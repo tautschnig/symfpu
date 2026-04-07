@@ -1,0 +1,10 @@
+[package]
+name = "symfpu-rs"
+version = "0.1.0"
+edition = "2021"
+description = "SymFPU: IEEE 754 floating-point operations in terms of bit-vector operations"
+license = "GPL-3.0-or-later OR BSD-3-Clause"
+
+[dependencies]
+
+[dev-dependencies]

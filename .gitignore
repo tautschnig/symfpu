@@ -39,3 +39,4 @@ attic/*
 
 # Things built by Make
 test
+symfpu-rs/target/
