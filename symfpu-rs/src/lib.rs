@@ -16,3 +16,5 @@ pub mod fma;
 pub mod remainder;
 pub mod convert;
 pub mod backends;
+#[cfg(kani)]
+mod kani_proofs;
