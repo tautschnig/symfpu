@@ -60,9 +60,63 @@ proof fn remainder_decomposition(m: int, k: nat)
     // This follows from: m mod (2*n) = (m/n mod 2) * n + m mod n
     // where n = 2^(k-1)
     // Verus/Z3 can handle this with the right triggers
-    // Modular arithmetic identity: m mod (2n) = (m/n mod 2) * n + m mod n
-    // This is a standard number theory fact.
-    assume(false); // TODO: prove via vstd arithmetic lemmas
+    // Prove: m mod (2n) = (m/n mod 2) * n + m mod n  where n = 2^(k-1)
+    let n = pow2(k as int - 1);
+    pow2_positive(k as int - 1);
+    assert(pow2(k as int) == 2 * n);
+    
+    // m = (m/n)*n + (m mod n), with 0 <= m mod n < n
+    let q = m / n;
+    let r = m % n;
+    
+    // q = 2*(q/2) + (q mod 2)
+    let q2 = q / 2;
+    let qr = q % 2;
+    
+    // m = (2*q2 + qr)*n + r = q2*(2*n) + qr*n + r
+    // So m mod (2*n) = qr*n + r, provided 0 <= qr*n + r < 2*n
+    // qr is 0 or 1, r is in [0, n), so qr*n + r is in [0, 2*n) ✓
+    
+    // Use the converse of the fundamental div/mod theorem:
+    // if x = d*q + r and 0 <= r < d, then x mod d = r
+    assert(0 <= qr && qr <= 1) by {
+        
+    };
+    // Step 1: m = q*n + r
+    vstd::arithmetic::div_mod::lemma_fundamental_div_mod(m, n);
+    assert(m == q * n + r);
+    assert(0 <= r && r < n);
+    
+    // Step 2: q = 2*q2 + qr
+    vstd::arithmetic::div_mod::lemma_fundamental_div_mod(q, 2);
+    assert(q == 2 * q2 + qr);
+    assert(0 <= qr && qr < 2);
+    
+    // Step 3: substitute — help Z3 with nonlinear arithmetic
+    vstd::arithmetic::mul::lemma_mul_is_distributive_add(n, 2 * q2, qr);
+    assert((2 * q2 + qr) * n == (2 * q2) * n + qr * n);
+    assert(m == (2 * q2) * n + qr * n + r);
+    vstd::arithmetic::mul::lemma_mul_is_associative(2, q2, n);
+    vstd::arithmetic::mul::lemma_mul_is_commutative(q2, 2 * n);
+    vstd::arithmetic::mul::lemma_mul_is_associative(q2, 2, n);
+    assert(q2 * (2 * n) == q2 * 2 * n);
+    vstd::arithmetic::mul::lemma_mul_is_commutative(q2, 2);
+    assert(2 * q2 * n == q2 * (2 * n));
+    assert(m == q2 * (2 * n) + (qr * n + r));
+    
+    // Step 4: bound
+    assert(0 <= qr * n) by { vstd::arithmetic::mul::lemma_mul_nonnegative(qr, n); };
+    assert(qr * n + r >= 0);
+    assert(qr * n < 2 * n) by {
+        if qr == 0 { assert(qr * n == 0); }
+        else { assert(qr == 1); vstd::arithmetic::mul::lemma_mul_basics(n); assert(1 * n == n); assert(qr * n == n); }
+    };
+    assert(qr * n + r < 2 * n);
+    vstd::arithmetic::div_mod::lemma_fundamental_div_mod_converse(m, 2 * n, q2, qr * n + r);
+    assert(m % (2 * n) == qr * n + r);
+    
+    // Now connect to guard_bit: qr == (m/n) mod 2 == guard_bit as int
+    assert(qr == (if guard_bit(m, k) { 1int } else { 0 }));
 }
 
 /// When guard=0: remainder < half

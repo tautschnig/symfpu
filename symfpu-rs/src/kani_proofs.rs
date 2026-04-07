@@ -181,3 +181,113 @@ mod kani_proofs {
         }
     }
 }
+
+#[cfg(kani)]
+mod kani_proofs_10bit {
+    use crate::backends::executable::{Exec, UBV};
+    use crate::traits::*;
+    use crate::unpacked_float::UnpackedFloat;
+    use crate::packing;
+
+    const EW: u64 = 5;
+    const SW: u64 = 5;
+    fn fmt() -> FPFormat { FPFormat::new(EW, SW) }
+    fn pw() -> u64 { 1 + EW + (SW - 1) }
+    fn n() -> u64 { 1u64 << pw() }
+    fn up(a: u64) -> UnpackedFloat<Exec> { packing::unpack::<Exec>(&fmt(), &UBV::new(pw(), a)) }
+    fn pk(u: &UnpackedFloat<Exec>) -> u64 { packing::pack::<Exec>(&fmt(), u).contents() }
+    fn is_nan(v: u64) -> bool {
+        let max_exp = (1u64 << EW) - 1;
+        let mw = SW - 1;
+        ((v >> mw) & max_exp) == max_exp && (v & ((1u64 << mw) - 1)) != 0
+    }
+
+    #[kani::proof]
+    #[kani::unwind(12)]
+    fn pack_unpack_roundtrip_10bit() {
+        let a: u16 = kani::any();
+        let v = a as u64;
+        if v < n() {
+            let result = pk(&up(v));
+            if !is_nan(v) { assert!(result == v); }
+            if is_nan(v) { assert!(is_nan(result)); }
+        }
+    }
+
+    #[kani::proof]
+    #[kani::unwind(12)]
+    fn negate_involutive_10bit() {
+        let a: u16 = kani::any();
+        let v = a as u64;
+        if v < n() {
+            let ua = up(v);
+            let neg2 = crate::sign::negate::<Exec>(&fmt(), &crate::sign::negate::<Exec>(&fmt(), &ua));
+            if !is_nan(v) { assert!(pk(&neg2) == v); }
+        }
+    }
+
+    #[kani::proof]
+    #[kani::unwind(600)]
+    fn multiply_commutative_10bit() {
+        let a: u16 = kani::any();
+        let b: u16 = kani::any();
+        let va = a as u64;
+        let vb = b as u64;
+        if va < n() && vb < n() {
+            let rm = RoundingMode::RNE;
+            let r1 = pk(&crate::multiply::multiply::<Exec>(&fmt(), &rm, &up(va), &up(vb)));
+            let r2 = pk(&crate::multiply::multiply::<Exec>(&fmt(), &rm, &up(vb), &up(va)));
+            assert!(r1 == r2 || (is_nan(r1) && is_nan(r2)));
+        }
+    }
+}
+
+#[cfg(kani)]
+mod kani_proofs_16bit {
+    use crate::backends::executable::{Exec, UBV};
+    use crate::traits::*;
+    use crate::unpacked_float::UnpackedFloat;
+    use crate::packing;
+
+    const EW: u64 = 5;
+    const SW: u64 = 11;
+    fn fmt() -> FPFormat { FPFormat::new(EW, SW) }
+    fn pw() -> u64 { 1 + EW + (SW - 1) }
+    fn up(a: u64) -> UnpackedFloat<Exec> { packing::unpack::<Exec>(&fmt(), &UBV::new(pw(), a)) }
+    fn pk(u: &UnpackedFloat<Exec>) -> u64 { packing::pack::<Exec>(&fmt(), u).contents() }
+    fn is_nan(v: u64) -> bool {
+        let max_exp = (1u64 << EW) - 1;
+        let mw = SW - 1;
+        ((v >> mw) & max_exp) == max_exp && (v & ((1u64 << mw) - 1)) != 0
+    }
+
+    #[kani::proof]
+    #[kani::unwind(20)]
+    fn pack_unpack_roundtrip_16bit() {
+        let a: u16 = kani::any();
+        let v = a as u64;
+        let result = pk(&up(v));
+        if !is_nan(v) { assert!(result == v); }
+        if is_nan(v) { assert!(is_nan(result)); }
+    }
+
+    #[kani::proof]
+    #[kani::unwind(20)]
+    fn negate_involutive_16bit() {
+        let a: u16 = kani::any();
+        let v = a as u64;
+        let ua = up(v);
+        let neg2 = crate::sign::negate::<Exec>(&fmt(), &crate::sign::negate::<Exec>(&fmt(), &ua));
+        if !is_nan(v) { assert!(pk(&neg2) == v); }
+    }
+
+    #[kani::proof]
+    #[kani::unwind(1200)]
+    fn multiply_commutative_16bit() {
+        let a: u16 = kani::any();
+        let b: u16 = kani::any();
+        let r1 = pk(&crate::multiply::multiply::<Exec>(&fmt(), &RoundingMode::RNE, &up(a as u64), &up(b as u64)));
+        let r2 = pk(&crate::multiply::multiply::<Exec>(&fmt(), &RoundingMode::RNE, &up(b as u64), &up(a as u64)));
+        assert!(r1 == r2 || (is_nan(r1) && is_nan(r2)));
+    }
+}
