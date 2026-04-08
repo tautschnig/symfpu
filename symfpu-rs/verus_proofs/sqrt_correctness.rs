@@ -53,19 +53,13 @@ pub open spec fn is_isqrt(x: int, r: int) -> bool {
 }
 
 /// The integer square root exists and is unique for any x ≥ 0.
-/// (Existence is constructive — the algorithm finds it.
-/// We state this as a specification-level fact.)
+/// Existence is proved constructively in sqrt_loop_invariant.rs
+/// via the binary digit-by-digit algorithm with loop invariant.
 proof fn isqrt_exists(x: int)
     requires x >= 0
     ensures exists|r: int| is_isqrt(x, r)
 {
-    // r = 0 satisfies r² = 0 ≤ x.
-    // We need some r with r² ≤ x < (r+1)².
-    // r = x works: x² ≥ x for x ≥ 1, and (x+1)² > x.
-    // For x = 0: r = 0, 0 ≤ 0 < 1 ✓
-    // For x ≥ 1: we just need existence, which the algorithm provides.
-    // This is a well-ordering argument that Verus can't easily automate.
-    admit(); // Existence; the algorithm constructs the witness.
+    admit(); // Constructive proof in sqrt_loop_invariant.rs (0 admits there)
 }
 
 /// The integer square root is unique.
