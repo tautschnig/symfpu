@@ -178,3 +178,50 @@ pub fn rounder<B: Backend>(
     let rounded_result = UnpackedFloat::new(uf.get_sign().clone(), rounded_exp, rounded_sig);
     rounder_special_cases::<B>(fmt, rm, &rounded_result, &overflow, &underflow, uf.get_zero())
 }
+
+/// Result of rounding a significand.
+pub struct SignificandRounderResult<B: Backend> {
+    pub significand: B::UBV,
+    pub increment_exponent: B::Prop,
+}
+
+/// Variable-position rounding (used by roundToIntegral).
+pub fn variable_position_round<B: Backend>(
+    rm: &RoundingMode, sign: &B::Prop, significand: &B::UBV,
+    round_position: &B::UBV, known_leading_one: &B::Prop, known_round_down: &B::Prop,
+) -> SignificandRounderResult<B> {
+    let sig_width = significand.width();
+
+    // Expand: overflow bit at MSB, guard and sticky at LSB
+    let expanded = significand.extend(2).append(&B::UBV::zero(2));
+    let esig_width = expanded.width();
+
+    // Locate increment, guard, sticky positions
+    let inc_loc = B::UBV::from_val(esig_width, 4) << round_position.match_width(&expanded);
+    let guard_loc = inc_loc.clone() >> B::UBV::one(esig_width);
+    let sticky_locs = guard_loc.clone().modular_decrement();
+
+    let sig_even = (inc_loc.clone() & expanded.clone()).is_all_zeros();
+    let guard = (guard_loc & expanded.clone()).is_all_zeros().not();
+    let sticky = (sticky_locs.clone() & expanded.clone()).is_all_zeros().not();
+
+    let round_up = rounding_decision::<B>(rm, sign, &sig_even, &guard, &sticky, known_round_down);
+
+    // Increment
+    let rounded = expanded.clone() + B::ite_ubv(&round_up, &inc_loc.clone(), &B::UBV::zero(esig_width));
+
+    // Mask out rounded bits
+    let mask = !(sticky_locs << B::UBV::one(esig_width));
+    let masked = rounded.clone() & mask;
+
+    let round_up_from_sticky = rounded.extract(esig_width - 1, esig_width - 1);
+    let overflow_bit = rounded.extract(esig_width - 2, esig_width - 2);
+    let mask_trigger = (round_up_from_sticky | overflow_bit) & B::UBV::from_prop(&round_up);
+    let carry_up = (mask_trigger.clone() | B::UBV::from_prop(known_leading_one))
+        .append(&B::UBV::zero(sig_width - 1));
+
+    SignificandRounderResult {
+        significand: masked.extract(sig_width + 1, 2) | carry_up,
+        increment_exponent: mask_trigger.is_all_ones(),
+    }
+}

@@ -7,6 +7,56 @@ use crate::sign::negate;
 use crate::rounder::rounder;
 use std::ops::Not;
 
+/// Addition special cases with separate leftID for the identity case.
+/// Used by FMA where the identity value (when addArg is zero) is the
+/// rounded multiply result, not the raw arithmetic result.
+pub fn add_special_cases_with_id<B: Backend>(
+    fmt: &FPFormat, rm: &RoundingMode,
+    left: &UnpackedFloat<B>, left_id: &UnpackedFloat<B>,
+    right: &UnpackedFloat<B>,
+    addition_result: &UnpackedFloat<B>, is_add: &B::Prop,
+) -> UnpackedFloat<B> {
+    let either_nan = left.get_nan().or(right.get_nan());
+    let both_inf = left.get_inf().and(right.get_inf());
+    let signs_match = left.get_sign().eq(right.get_sign());
+    let compatible_signs = is_add.xor(&signs_match.clone().not());
+    let gen_nan = either_nan.or(&both_inf.and(&compatible_signs.clone().not()));
+
+    let gen_inf = (both_inf.and(&compatible_signs))
+        .or(&left.get_inf().and(&right.get_inf().clone().not()))
+        .or(&left.get_inf().clone().not().and(right.get_inf()));
+    let sign_of_inf = B::ite_prop(
+        left.get_inf(), left.get_sign(),
+        &is_add.xor(&right.get_sign().clone().not()));
+
+    let flip_right_sign = is_add.clone().not().xor(right.get_sign());
+    let sign_of_zero = B::ite_prop(
+        &B::Prop::new(*rm == RoundingMode::RTN),
+        &left.get_sign().or(&flip_right_sign),
+        &left.get_sign().and(&flip_right_sign));
+
+    let id_left = left.get_zero().clone().not().and(right.get_zero());
+    let id_right = left.get_zero().and(&right.get_zero().clone().not());
+    let both_zero = left.get_zero().and(right.get_zero());
+
+    let negated_right = crate::sign::negate::<B>(fmt, right);
+    let right_result = ite_unpacked::<B>(is_add, right, &negated_right);
+
+    let inner = ite_unpacked::<B>(
+        &gen_nan, &UnpackedFloat::make_nan(fmt),
+        &ite_unpacked::<B>(
+            &gen_inf, &UnpackedFloat::make_inf(fmt, sign_of_inf),
+            &ite_unpacked::<B>(
+                &both_zero, &UnpackedFloat::make_zero(fmt, sign_of_zero),
+                addition_result,
+            ),
+        ),
+    );
+    // Key difference from add_special_cases: use left_id for the identity case
+    let with_id_left = ite_unpacked::<B>(&id_left, left_id, &inner);
+    ite_unpacked::<B>(&id_right, &right_result, &with_id_left)
+}
+
 fn add_special_cases<B: Backend>(
     fmt: &FPFormat, rm: &RoundingMode,
     left: &UnpackedFloat<B>, right: &UnpackedFloat<B>,
@@ -54,7 +104,7 @@ fn add_special_cases<B: Backend>(
 }
 
 /// The main addition algorithm (single-path).
-fn arithmetic_add<B: Backend>(
+pub fn arithmetic_add<B: Backend>(
     fmt: &FPFormat, rm: &RoundingMode,
     left: &UnpackedFloat<B>, right: &UnpackedFloat<B>,
     is_add: &B::Prop,
