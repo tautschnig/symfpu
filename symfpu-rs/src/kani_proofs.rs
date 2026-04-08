@@ -518,3 +518,82 @@ mod kani_full_correctness {
         assert!(check(result, flocq_tables::REM[a as usize * n() + b as usize]));
     }
 }
+
+/// Sqrt invariant verification
+#[cfg(kani)]
+mod kani_sqrt_invariants {
+    use crate::backends::executable::{Exec, UBV};
+    use crate::traits::*;
+    use crate::packing;
+    use crate::operations::*;
+
+    fn fmt8() -> FPFormat { FPFormat::new(4, 4) }
+    fn fmt10() -> FPFormat { FPFormat::new(5, 5) }
+    fn up(fmt: &FPFormat, a: u64) -> crate::unpacked_float::UnpackedFloat<Exec> {
+        packing::unpack::<Exec>(fmt, &UBV::new(1 + fmt.exponent_width() + fmt.packed_significand_width(), a))
+    }
+
+    fn check_sqrt_invariants(fmt: &FPFormat, a: u64) {
+        let uf = up(fmt, a);
+        // Only check normal/subnormal positive (not NaN, Inf, zero, negative)
+        if *uf.get_nan() || *uf.get_inf() || *uf.get_zero() || *uf.get_sign() { return; }
+
+        let exp = uf.get_exponent();
+        let exp_width = exp.width();
+        let exp_even = (exp.clone() & <Exec as Backend>::SBV::one(exp_width)).is_all_zeros();
+
+        let aligned_sig = conditional_left_shift_one::<Exec>(
+            &!exp_even,
+            &uf.get_significand().extend(1).append(&UBV::zero(1)),
+        );
+
+        let sqrtd = fixed_point_sqrt::<Exec>(&aligned_sig);
+        let res_width = sqrtd.result.width();
+        let top_bit = sqrtd.result.extract(res_width - 1, res_width - 1);
+        let guard_bit = sqrtd.result.extract(0, 0);
+
+        // Invariant 1: top bit is always 1
+        assert!(top_bit.contents() == 1, "top bit not set for a={}", a);
+
+        // Invariant 2: guard=1 implies remainder!=0
+        if guard_bit.contents() == 1 {
+            assert!(sqrtd.remainder_bit, "guard=1 but remainder=0 for a={}", a);
+        }
+    }
+
+    #[kani::proof]
+    #[kani::unwind(300)]
+    fn sqrt_invariants_8bit() {
+        let a: u8 = kani::any();
+        check_sqrt_invariants(&fmt8(), a as u64);
+    }
+
+    #[kani::proof]
+    #[kani::unwind(600)]
+    fn sqrt_invariants_10bit() {
+        let a: u16 = kani::any();
+        kani::assume(a < 1024);
+        check_sqrt_invariants(&fmt10(), a as u64);
+    }
+
+    // Claim 4: subnormal results — verify which formats can produce them
+    #[kani::proof]
+    #[kani::unwind(300)]
+    fn sqrt_subnormal_check_8bit() {
+        let a: u8 = kani::any();
+        let fmt = fmt8();
+        let uf = up(&fmt, a as u64);
+        if *uf.get_nan() || *uf.get_inf() || *uf.get_zero() || *uf.get_sign() { return; }
+        let result = crate::sqrt::sqrt::<Exec>(&fmt, &RoundingMode::RNE, &uf);
+        let packed = packing::pack::<Exec>(&fmt, &result);
+        let pw = packed.width();
+        let sw = fmt.packed_significand_width();
+        let exp_bits = packed.extract(pw - 2, sw).contents();
+        // Check if result is subnormal (exponent field = 0, significand != 0)
+        if exp_bits == 0 && packed.extract(sw - 1, 0).contents() != 0 {
+            // This format CAN produce subnormal sqrt results
+            // For (4,4): p = 2^3 - 1 = 7, s = 4, s < 2^(e-1) = 8, so should NOT
+            kani::assert(false, "subnormal sqrt result found");
+        }
+    }
+}
