@@ -412,3 +412,109 @@ mod kani_backend {
         assert!(extended.contents() == sa.contents());
     }
 }
+
+/// Full IEEE 754 correctness: all operations × all rounding modes vs Flocq.
+#[cfg(kani)]
+mod kani_full_correctness {
+    use crate::backends::executable::{Exec, UBV};
+    use crate::traits::*;
+    use crate::packing;
+    use crate::flocq_tables;
+
+    const EW: u64 = 4;
+    const SW: u64 = 4;
+    fn fmt() -> FPFormat { FPFormat::new(EW, SW) }
+    fn pw() -> u64 { 1 + EW + (SW - 1) }
+    fn n() -> usize { 1usize << pw() }
+    fn up(a: u64) -> crate::unpacked_float::UnpackedFloat<Exec> {
+        packing::unpack::<Exec>(&fmt(), &UBV::new(pw(), a))
+    }
+    fn pk(u: &crate::unpacked_float::UnpackedFloat<Exec>) -> u16 {
+        packing::pack::<Exec>(&fmt(), u).contents() as u16
+    }
+    fn is_nan(v: u16) -> bool {
+        let max_exp = ((1u16 << EW) - 1) as u16;
+        let mw = (SW - 1) as u16;
+        ((v >> mw) & max_exp) == max_exp && (v & ((1u16 << mw) - 1)) != 0
+    }
+    fn check(result: u16, expected: u16) -> bool {
+        result == expected || (is_nan(result) && is_nan(expected))
+    }
+
+    macro_rules! binary_op_proof {
+        ($name:ident, $op:ident, $rm:expr, $table:ident) => {
+            #[kani::proof]
+            #[kani::unwind(300)]
+            fn $name() {
+                let a: u8 = kani::any();
+                let b: u8 = kani::any();
+                let result = pk(&crate::$op::$op::<Exec>(
+                    &fmt(), &$rm, &up(a as u64), &up(b as u64)));
+                assert!(check(result, flocq_tables::$table[a as usize * n() + b as usize]));
+            }
+        };
+    }
+
+    macro_rules! add_proof {
+        ($name:ident, $rm:expr, $table:ident) => {
+            #[kani::proof]
+            #[kani::unwind(300)]
+            fn $name() {
+                let a: u8 = kani::any();
+                let b: u8 = kani::any();
+                let result = pk(&crate::add::add::<Exec>(
+                    &fmt(), &$rm, &up(a as u64), &up(b as u64), &true));
+                assert!(check(result, flocq_tables::$table[a as usize * n() + b as usize]));
+            }
+        };
+    }
+
+    // Multiply × 5 rounding modes
+    binary_op_proof!(mul_rne, multiply, RoundingMode::RNE, MUL_RNE);
+    binary_op_proof!(mul_rna, multiply, RoundingMode::RNA, MUL_RNA);
+    binary_op_proof!(mul_rtp, multiply, RoundingMode::RTP, MUL_RTP);
+    binary_op_proof!(mul_rtn, multiply, RoundingMode::RTN, MUL_RTN);
+    binary_op_proof!(mul_rtz, multiply, RoundingMode::RTZ, MUL_RTZ);
+
+    // Add × 5 rounding modes
+    add_proof!(add_rne, RoundingMode::RNE, ADD_RNE);
+    add_proof!(add_rna, RoundingMode::RNA, ADD_RNA);
+    add_proof!(add_rtp, RoundingMode::RTP, ADD_RTP);
+    add_proof!(add_rtn, RoundingMode::RTN, ADD_RTN);
+    add_proof!(add_rtz, RoundingMode::RTZ, ADD_RTZ);
+
+    // Divide × 5 rounding modes
+    binary_op_proof!(div_rne, divide, RoundingMode::RNE, DIV_RNE);
+    binary_op_proof!(div_rna, divide, RoundingMode::RNA, DIV_RNA);
+    binary_op_proof!(div_rtp, divide, RoundingMode::RTP, DIV_RTP);
+    binary_op_proof!(div_rtn, divide, RoundingMode::RTN, DIV_RTN);
+    binary_op_proof!(div_rtz, divide, RoundingMode::RTZ, DIV_RTZ);
+
+    // Sqrt × 5 rounding modes
+    macro_rules! sqrt_proof {
+        ($name:ident, $rm:expr, $table:ident) => {
+            #[kani::proof]
+            #[kani::unwind(300)]
+            fn $name() {
+                let a: u8 = kani::any();
+                let result = pk(&crate::sqrt::sqrt::<Exec>(&fmt(), &$rm, &up(a as u64)));
+                assert!(check(result, flocq_tables::$table[a as usize]));
+            }
+        };
+    }
+    sqrt_proof!(sqrt_rne, RoundingMode::RNE, SQRT_RNE);
+    sqrt_proof!(sqrt_rna, RoundingMode::RNA, SQRT_RNA);
+    sqrt_proof!(sqrt_rtp, RoundingMode::RTP, SQRT_RTP);
+    sqrt_proof!(sqrt_rtn, RoundingMode::RTN, SQRT_RTN);
+    sqrt_proof!(sqrt_rtz, RoundingMode::RTZ, SQRT_RTZ);
+
+    // Remainder
+    #[kani::proof]
+    #[kani::unwind(300)]
+    fn rem_correct() {
+        let a: u8 = kani::any();
+        let b: u8 = kani::any();
+        let result = pk(&crate::remainder::remainder::<Exec>(&fmt(), &up(a as u64), &up(b as u64)));
+        assert!(check(result, flocq_tables::REM[a as usize * n() + b as usize]));
+    }
+}

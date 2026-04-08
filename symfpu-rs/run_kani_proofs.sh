@@ -61,3 +61,13 @@ echo "==========================="
 echo "PASS: $PASS  FAIL: $FAIL  ERROR: $ERR"
 echo "Total: $((PASS + FAIL + ERR))"
 [ $FAIL -eq 0 ] && [ $ERR -eq 0 ] && echo "ALL VERIFIED" || echo "SOME FAILED"
+
+echo ""
+echo "--- IEEE 754 correctness vs Flocq (all rounding modes) ---"
+for h in mul_rne mul_rna mul_rtp mul_rtn mul_rtz \
+         add_rne add_rna add_rtp add_rtn add_rtz \
+         div_rne div_rna div_rtp div_rtn div_rtz \
+         sqrt_rne sqrt_rna sqrt_rtp sqrt_rtn sqrt_rtz \
+         rem_correct; do
+    run_proof $h 300
+done

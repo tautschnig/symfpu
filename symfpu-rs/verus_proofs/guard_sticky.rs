@@ -160,6 +160,35 @@ proof fn guard_one_sticky_one_above_half(m: int, k: nat)
     remainder_decomposition(m, k);
 }
 
+/// Standalone reusable lemma: m mod (2*n) = (m/n mod 2) * n + m mod n
+/// for any m >= 0 and n > 0.
+/// This is the fundamental decomposition used by all guard/sticky proofs.
+proof fn modular_decomposition(m: int, n: int)
+    requires m >= 0, n > 0
+    ensures m % (2 * n) == (m / n % 2) * n + m % n
+{
+    let q = m / n;
+    let r = m % n;
+    vstd::arithmetic::div_mod::lemma_fundamental_div_mod(m, n);
+    assert(m == q * n + r);
+    assert(0 <= r && r < n);
+    vstd::arithmetic::div_mod::lemma_fundamental_div_mod(q, 2);
+    let q2 = q / 2;
+    let qr = q % 2;
+    assert(q == 2 * q2 + qr);
+    assert(0 <= qr && qr < 2);
+    vstd::arithmetic::mul::lemma_mul_is_distributive_add(n, 2 * q2, qr);
+    assert((2 * q2 + qr) * n == (2 * q2) * n + qr * n);
+    vstd::arithmetic::mul::lemma_mul_is_commutative(q2, 2);
+    vstd::arithmetic::mul::lemma_mul_is_associative(q2, 2, n);
+    assert(2 * q2 * n == q2 * (2 * n));
+    vstd::arithmetic::mul::lemma_mul_nonnegative(qr, n);
+    if qr == 0 { assert(qr * n == 0); }
+    else { vstd::arithmetic::mul::lemma_mul_basics(n); assert(qr * n == n); }
+    assert(qr * n + r < 2 * n);
+    vstd::arithmetic::div_mod::lemma_fundamental_div_mod_converse(m, 2 * n, q2, qr * n + r);
+}
+
 fn main() {}
 
 } // verus!
