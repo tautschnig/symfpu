@@ -291,3 +291,124 @@ mod kani_proofs_16bit {
         assert!(r1 == r2 || (is_nan(r1) && is_nan(r2)));
     }
 }
+
+/// IEEE 754 correctness proofs: compare against Flocq (formally verified) reference.
+/// These prove the Rust implementation produces the CORRECT IEEE 754 result,
+/// not just self-consistent results.
+#[cfg(kani)]
+mod kani_ieee754_correctness {
+    use crate::backends::executable::{Exec, UBV};
+    use crate::traits::*;
+    use crate::packing;
+    use crate::flocq_tables;
+
+    const EW: u64 = 4;
+    const SW: u64 = 4;
+    fn fmt() -> FPFormat { FPFormat::new(EW, SW) }
+    fn pw() -> u64 { 1 + EW + (SW - 1) }
+    fn n() -> usize { 1usize << pw() }
+    fn up(a: u64) -> crate::unpacked_float::UnpackedFloat<Exec> {
+        packing::unpack::<Exec>(&fmt(), &UBV::new(pw(), a))
+    }
+    fn pk(u: &crate::unpacked_float::UnpackedFloat<Exec>) -> u16 {
+        packing::pack::<Exec>(&fmt(), u).contents() as u16
+    }
+    fn is_nan(v: u16) -> bool {
+        let max_exp = ((1u16 << EW) - 1) as u16;
+        let mw = (SW - 1) as u16;
+        ((v >> mw) & max_exp) == max_exp && (v & ((1u16 << mw) - 1)) != 0
+    }
+
+    /// Multiply matches Flocq for ALL 65536 input pairs (RNE mode).
+    #[kani::proof]
+    #[kani::unwind(300)]
+    fn mul_matches_flocq() {
+        let a: u8 = kani::any();
+        let b: u8 = kani::any();
+        let va = a as u64;
+        let vb = b as u64;
+        let result = pk(&crate::multiply::multiply::<Exec>(
+            &fmt(), &RoundingMode::RNE, &up(va), &up(vb)));
+        let expected = flocq_tables::MUL_RNE[a as usize * n() + b as usize];
+        // Allow NaN payload differences
+        assert!(result == expected || (is_nan(result) && is_nan(expected)),
+            "mul({},{}) = {} expected {}", va, vb, result, expected);
+    }
+
+    /// Add matches Flocq for ALL 65536 input pairs (RNE mode).
+    #[kani::proof]
+    #[kani::unwind(300)]
+    fn add_matches_flocq() {
+        let a: u8 = kani::any();
+        let b: u8 = kani::any();
+        let va = a as u64;
+        let vb = b as u64;
+        let result = pk(&crate::add::add::<Exec>(
+            &fmt(), &RoundingMode::RNE, &up(va), &up(vb), &true));
+        let expected = flocq_tables::ADD_RNE[a as usize * n() + b as usize];
+        assert!(result == expected || (is_nan(result) && is_nan(expected)),
+            "add({},{}) = {} expected {}", va, vb, result, expected);
+    }
+
+    /// Div matches Flocq for ALL 65536 input pairs (RNE mode).
+    #[kani::proof]
+    #[kani::unwind(300)]
+    fn div_matches_flocq() {
+        let a: u8 = kani::any();
+        let b: u8 = kani::any();
+        let va = a as u64;
+        let vb = b as u64;
+        let result = pk(&crate::divide::divide::<Exec>(
+            &fmt(), &RoundingMode::RNE, &up(va), &up(vb)));
+        let expected = flocq_tables::DIV_RNE[a as usize * n() + b as usize];
+        assert!(result == expected || (is_nan(result) && is_nan(expected)),
+            "div({},{}) = {} expected {}", va, vb, result, expected);
+    }
+}
+
+/// Backend correctness: verify the Exec backend's BV operations.
+#[cfg(kani)]
+mod kani_backend {
+    use crate::backends::executable::{UBV, SBV};
+    use crate::traits::BitVector;
+
+    #[kani::proof]
+    fn extract_append_roundtrip() {
+        let a: u8 = kani::any();
+        let b: u8 = kani::any();
+        let ua = UBV::new(4, a as u64 & 0xF);
+        let ub = UBV::new(4, b as u64 & 0xF);
+        let combined = ua.append(&ub);
+        assert!(combined.width() == 8);
+        assert!(combined.extract(7, 4).contents() == ua.contents());
+        assert!(combined.extract(3, 0).contents() == ub.contents());
+    }
+
+    #[kani::proof]
+    fn signed_unsigned_roundtrip() {
+        let a: u8 = kani::any();
+        let ua = UBV::new(8, a as u64);
+        let sa = ua.to_signed();
+        let back = sa.to_unsigned();
+        assert!(back.contents() == ua.contents());
+    }
+
+    #[kani::proof]
+    fn extend_contract_identity() {
+        let a: u8 = kani::any();
+        let ua = UBV::new(6, a as u64 & 0x3F);
+        let extended = ua.extend(4);
+        assert!(extended.width() == 10);
+        let contracted = extended.contract(4);
+        assert!(contracted.contents() == ua.contents());
+    }
+
+    #[kani::proof]
+    fn sign_extend_preserves_value() {
+        let a: u8 = kani::any();
+        let sa = SBV::new(5, (a as i64) & 0x1F);
+        let extended = sa.extend(3);
+        assert!(extended.width() == 8);
+        assert!(extended.contents() == sa.contents());
+    }
+}

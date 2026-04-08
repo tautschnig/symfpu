@@ -16,5 +16,6 @@ pub mod fma;
 pub mod remainder;
 pub mod convert;
 pub mod backends;
+pub mod flocq_tables;
 #[cfg(kani)]
 mod kani_proofs;

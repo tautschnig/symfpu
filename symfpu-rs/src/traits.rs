@@ -45,6 +45,27 @@ pub enum RoundingMode {
 }
 
 /// The backend trait. All SymFPU algorithms are generic over this.
+///
+/// # Contract (algebraic laws any implementation must satisfy)
+///
+/// ## Bit-vector operations:
+/// - `(a + b).width() == a.width()` (width-preserving)
+/// - `extend(a, k).width() == a.width() + k`
+/// - `extract(a, u, l).width() == u - l + 1`
+/// - `append(a, b).width() == a.width() + b.width()`
+/// - `extract(append(a, b), a.width()+b.width()-1, b.width()) == a`
+/// - `to_signed(to_unsigned(a)) == a` (value-preserving)
+/// - `extend(contract(a, k), k) == a` when value fits
+///
+/// ## ITE operations:
+/// - `ite(true, a, b) == a`
+/// - `ite(false, a, b) == b`
+/// - `ite(c, a, a) == a`
+///
+/// ## Proposition operations:
+/// - `and(a, true) == a`, `or(a, false) == a`
+/// - `not(not(a)) == a`
+/// - `xor(a, b) == xor(b, a)`
 pub trait Backend: Sized + Clone {
     /// Unsigned bit-vector type.
     type UBV: BitVector<Self> + Clone + Debug;
